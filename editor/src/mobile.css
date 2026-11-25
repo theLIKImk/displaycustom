@@ -1,0 +1,37 @@
+@media(max-width:760px){
+  body{min-width:300px}
+  header{padding:0 12px;gap:8px;height:76px}
+  .brand{font-size:10px;letter-spacing:.7px;gap:7px}
+  .brand small{font-size:7px;letter-spacing:1px}
+  .logo{width:29px;height:29px;font-size:24px}
+  .header-actions button{font-size:9px;padding:8px 7px}
+  main{display:flex;flex-direction:column;min-height:calc(100dvh - 108px)}
+  .sidebar{display:block;padding:12px;border:0;border-bottom:1px solid var(--border);overflow:visible}
+  .sidebar>.panel-title,.sidebar>.model-label,.sidebar>.muted,.sidebar-bottom{display:none}
+  #model-name{max-width:100%;padding:8px}
+  .section-row{margin:6px 0}
+  .section-row h2{margin:4px 0}
+  #parts{flex-direction:row;max-height:none;overflow-x:auto;margin:0;gap:5px;padding-bottom:5px}
+  .part-row{min-width:118px;padding:8px}
+  .part-actions{margin:7px 0 0;justify-content:flex-end}
+  .part-actions button{flex:none;padding:5px 12px;font-size:10px}
+  .workspace{height:610px;flex:none}
+  .viewport-toolbar{height:64px;align-content:center;gap:4px}
+  .viewport-toolbar>div{width:100%}
+  .viewport-toolbar .view-actions{justify-content:flex-end}
+  .viewport-label{top:17px;left:17px}
+  .animation-bar{gap:8px}
+  .animation-bar .play{min-width:96px}
+  .animation-bar .timeline{min-width:120px}
+  .animation-bar>button:not(.play){flex:1}
+  .workflow{font-size:9px;min-height:77px}
+  .inspector{border-left:0;padding:20px 16px;overflow:visible}
+  .inspector .panel-title{margin-bottom:12px}
+  #inspector-fields{grid-template-columns:minmax(0,1fr);gap:5px}
+  #vectors{display:block}
+  #inspector-fields>.note,#vectors{grid-column:auto}
+  .inspector>div>label{margin-top:8px}
+  .vector-section{padding:14px 0}
+  #material-preview{margin-bottom:12px}
+  footer{height:32px}
+}

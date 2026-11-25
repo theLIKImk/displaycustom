@@ -174,7 +174,7 @@ Plugin.register(id,{
       new Property(Cube,'string',nodeData,{default:'',condition:()=>isBridge()}),
       new Property(BBAnimation,'string',clipData,{default:'',condition:()=>isBridge()})
     ];
-    format=new ModelFormat(id,{name:'Display Custom',description:'Display Custom JSON v1–v9',
+    format=new ModelFormat(id,{name:'Display Custom',description:'Display Custom JSON v1–v10',
       icon:'view_in_ar',category:'minecraft',bone_rig:true,animation_mode:true,rotate_cubes:true,
       centered_grid:true,forward_direction:'+z',euler_order:'XYZ',quaternion_interpolation:false,
       molang:false,paint_mode:false,integer_size:false});

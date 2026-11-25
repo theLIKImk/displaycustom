@@ -1,0 +1,15 @@
+.preset-actions{margin:15px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.preset-actions button{font-size:10px;padding:7px}
+.color-row{display:flex;align-items:center;gap:8px;min-width:0}
+.color-row input[type=color]{width:38px;height:31px;padding:3px;flex-shrink:0;cursor:pointer}
+.color-row span{font:10px Consolas,'Microsoft YaHei',sans-serif;color:#9db2be;flex:1}
+.color-row button{font-size:10px;padding:6px 9px}
+.model-reference{font:9px Consolas,'Microsoft YaHei',sans-serif;color:#729a95;overflow-wrap:anywhere;line-height:1.7;margin:9px 0 15px}
+@media(max-width:760px){
+ header{height:auto;min-height:92px;flex-wrap:wrap;padding:12px;gap:10px}
+ .brand{font-size:11px}.brand small{font-size:8px}
+ .header-actions{width:100%;display:flex;gap:6px;margin:0}
+ .header-actions button{flex:1;font-size:10px}
+ .preset-actions{margin-top:10px}
+ #inspector-fields>.color-row,#inspector-fields>.model-reference{grid-column:1/-1}
+}

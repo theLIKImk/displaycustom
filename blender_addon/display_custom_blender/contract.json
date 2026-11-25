@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "axis": "Blender(x,y,z) -> Minecraft(x,z,-y)",
+  "unit": "1 BU = 1 block",
+  "matrix": "Rx @ Ry @ Rz",
+  "maxParts": 128,
+  "maxClips": 16,
+  "maxFramesPerTrack": 128,
+  "maxFramesTotal": 4096,
+  "maxBytes": 2097152,
+  "materials": {
+    "WHITE_CONCRETE": [
+      "白色混凝土",
+      "#d9dbe0"
+    ],
+    "ORANGE_CONCRETE": [
+      "橙色混凝土",
+      "#e76516"
+    ],
+    "MAGENTA_CONCRETE": [
+      "品红色混凝土",
+      "#ab32a5"
+    ],
+    "LIGHT_BLUE_CONCRETE": [
+      "淡蓝色混凝土",
+      "#2995c5"
+    ],
+    "YELLOW_CONCRETE": [
+      "黄色混凝土",
+      "#e9b32b"
+    ],
+    "LIME_CONCRETE": [
+      "黄绿色混凝土",
+      "#63a51c"
+    ],
+    "PINK_CONCRETE": [
+      "粉红色混凝土",
+      "#d5658e"
+    ],
+    "GRAY_CONCRETE": [
+      "灰色混凝土",
+      "#363a3e"
+    ],
+    "LIGHT_GRAY_CONCRETE": [
+      "淡灰色混凝土",
+      "#899082"
+    ],
+    "CYAN_CONCRETE": [
+      "青色混凝土",
+      "#15868c"
+    ],
+    "PURPLE_CONCRETE": [
+      "紫色混凝土",
+      "#65269b"
+    ],
+    "BLUE_CONCRETE": [
+      "蓝色混凝土",
+      "#30338b"
+    ],
+    "BROWN_CONCRETE": [
+      "棕色混凝土",
+      "#603c24"
+    ],
+    "GREEN_CONCRETE": [
+      "绿色混凝土",
+      "#485b24"
+    ],
+    "RED_CONCRETE": [
+      "红色混凝土",
+      "#a62823"
+    ],
+    "BLACK_CONCRETE": [
+      "黑色混凝土",
+      "#111519"
+    ],
+    "IRON_BLOCK": [
+      "铁块",
+      "#d3d8da"
+    ],
+    "GOLD_BLOCK": [
+      "金块",
+      "#f4d44c"
+    ],
+    "SEA_LANTERN": [
+      "海晶灯",
+      "#b0ded6"
+    ],
+    "GLASS": [
+      "玻璃",
+      "#bedee4"
+    ]
+  },
+  "namedColors": {
+    "white": "#ffffff",
+    "black": "#000000",
+    "light_gray": "#aaaaaa",
+    "gray": "#555555",
+    "brown": "#885533",
+    "lime": "#55ff00",
+    "magenta": "#ff00ff",
+    "light_blue": "#55bbff",
+    "red": "#ff0000",
+    "orange": "#ff8800",
+    "yellow": "#ffff00",
+    "green": "#00aa00",
+    "cyan": "#00aaaa",
+    "blue": "#0055ff",
+    "purple": "#aa00ff",
+    "pink": "#ff88bb"
+  }
+}

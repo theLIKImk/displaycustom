@@ -14,6 +14,10 @@ for(const file of files){
   const restored=exportProject(importProject(original));
   assert.equal(restored.name,original.name);
   assert.deepEqual(restored.info,original.info);
+  assert.equal(restored.version, original.version < 5 ? 5 : original.version);
+  for (const node of original.groups ?? []) {
+    assert.deepEqual(restored.groups.find(group => group.id === node.id)?.physics, node.physics);
+  }
   for(const [index,part] of original.parts.entries()){
     assert.equal(restored.parts[index].itemModel,part.itemModel);
     assert.equal(restored.parts[index].heldItem,part.heldItem);

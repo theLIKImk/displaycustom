@@ -2,7 +2,7 @@
 
 [建模标签基准](https://github.com/theLIKImk/displaycustom/blob/main/docs/MODEL_TAGS.md)
 
-适用 Blockbench 5.x 和 Display Custom 0.0.1。桥接读写 Display Custom JSON v1–v9。插件文件名为 `display_custom_bridge.js`。
+适用 Blockbench 5.x 和 Display Custom 0.0.1。桥接读写 Display Custom JSON v1–v10。插件文件名为 `display_custom_bridge.js`。
 
 ## 安装与使用
 
@@ -13,6 +13,8 @@
 5. 保存 `.bbmodel` 作为可继续编辑的工程，在「文件 → 导出」选择「导出 Display Custom JSON」。模型 ID 允许 1–48 个小写字母、数字、下划线或短横线，可独立于工程文件名设置。把导出文件放进服务端的 `plugins/DisplayCustom/models/` 后执行 `/dc reload`。
 
 导入和导出都复用网页编辑器的协议校验。导入模型的状态标签、物品规则、握点、声音及非姿态关键帧数据会随工程保存。已有的文字与显隐关键帧会保留在原时间点。需要编辑这些事件时，用 Display Studio 的逐元素时间轴。
+
+组和骨骼支持 v10 的 `physics` 字段。Blockbench 可用「编辑 → Display Custom 属性」编辑该字段，Display Studio 可调整参数和预览摆动。[骨骼摆动物理](MODEL_TAGS.md#7-骨骼摆动物理)
 
 ## 支持范围
 

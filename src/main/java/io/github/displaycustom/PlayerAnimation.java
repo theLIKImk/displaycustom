@@ -16,13 +16,22 @@ public final class PlayerAnimation {
     }
     public static String clip(Model m,String state){
         var clips=m.animations();if(clips==null)return null;
+        if(state.equals("hurt"))return taggedClip(clips,state);
         List<String> candidates=switch(state){case "run"->List.of("run","walk","stand");case "sneak_walk"->List.of("sneak_walk","sneak","walk","stand");case "fall"->List.of("fall","jump","stand");default->state.equals("stand")?List.of("stand"):List.of(state,"stand");};
         for(String tag:candidates){
-            for(var e:clips.entrySet())if(!e.getValue().isHurt()&&e.getValue().tags()!=null&&e.getValue().tags().contains(tag))return e.getKey();
+            var tagged=taggedClip(clips,tag);
+            if(tagged!=null)return tagged;
             var named=clips.get(tag);
             if(named!=null&&!named.isHurt())return tag;
             var idle=clips.get("idle");
             if(tag.equals("stand")&&idle!=null&&!idle.isHurt())return "idle";
+        }
+        return null;
+    }
+    private static String taggedClip(Map<String,Model.Animation> clips,String tag){
+        for(var entry:clips.entrySet()){
+            var tags=entry.getValue().tags();
+            if(tags!=null&&tags.contains(tag))return entry.getKey();
         }
         return null;
     }

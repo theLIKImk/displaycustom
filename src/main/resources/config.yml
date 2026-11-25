@@ -2,6 +2,19 @@
 language: zh_cn
 use-player-locale: true
 
+performance:
+  # Sampling runs on a worker. This interval affects only the visual updates of placed models.
+  # 1 = up to 20 updates/second; 2 = up to 10; 4 = up to 5. Sound events keep their original timing.
+  # Merged or skipped samples can hide very short step/visibility keyframes at higher values.
+  placed-animation-interval-ticks: 1
+  # Soft budget for placed-model animation parts per tick. Whole models remain atomic;
+  # use 0 for no budget. Player-bound models and death animations have priority.
+  placed-pose-parts-per-tick: 4096
+  # Optional distance in blocks, 0 to disable. Placed models release their display entities
+  # when no player is nearby, then restore them on approach. Animation time keeps advancing
+  # while dormant, with no sound emission. Does not affect player-bound models.
+  placed-view-distance: 0
+
 # Display Custom 数量限制配置
 # 每项为该模型允许的最大数量；值设为 -1 表示无上限。
 # 修改后执行 /dc reload 生效；设为无上限时不再校验对应数量，
@@ -10,7 +23,7 @@ use-player-locale: true
 limits:
   # 每个模型的可见部件数量（原版上限 128，本工作区扩展版默认 1024）
   max-parts: 1024
-  # 每个模型的普通动画数量，可另外定义一段 hurt 受伤动画
+  # 每个模型的动画数量，首段 hurt 受伤动画不占额度
   max-animations: 32
   # 每个动画的声音事件数量
   max-sounds-per-animation: 128

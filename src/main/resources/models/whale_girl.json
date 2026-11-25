@@ -1,5 +1,5 @@
 {
-  "version": 9,
+  "version": 10,
   "name": "whale_girl",
   "info": {
     "name": "蓝发鲸尾女仆",
@@ -1925,8 +1925,8 @@
       "material": "IRON_BLOCK",
       "position": [
         -0.2924,
-        -0.67,
-        -0.0925
+        -0.16,
+        0.0075
       ],
       "rotation": [
         147.28268958283738,
@@ -1944,7 +1944,7 @@
         0
       ],
       "phase": 0,
-      "group": "back_hair",
+      "group": "back_hair_tip",
       "type": "item",
       "itemModel": "display_custom:colors/6688cc",
       "itemMaterial": "PAPER"
@@ -2041,8 +2041,8 @@
       "material": "IRON_BLOCK",
       "position": [
         0,
-        -0.67,
-        -0.0925
+        -0.16,
+        0.0075
       ],
       "rotation": [
         165.00492087082398,
@@ -2060,7 +2060,7 @@
         0
       ],
       "phase": 0,
-      "group": "back_hair",
+      "group": "back_hair_tip",
       "type": "item",
       "itemModel": "display_custom:colors/6688cc",
       "itemMaterial": "PAPER"
@@ -2157,8 +2157,8 @@
       "material": "IRON_BLOCK",
       "position": [
         0.2924,
-        -0.67,
-        -0.0925
+        -0.16,
+        0.0075
       ],
       "rotation": [
         147.28268958283738,
@@ -2176,7 +2176,7 @@
         0
       ],
       "phase": 0,
-      "group": "back_hair",
+      "group": "back_hair_tip",
       "type": "item",
       "itemModel": "display_custom:colors/6688cc",
       "itemMaterial": "PAPER"
@@ -2243,9 +2243,9 @@
       "id": "left_side_hair_2",
       "material": "IRON_BLOCK",
       "position": [
-        0.05,
-        -0.41500000000000004,
-        0.14500000000000002
+        0.003,
+        -0.089,
+        0.042
       ],
       "rotation": [
         14.167057575733317,
@@ -2263,7 +2263,7 @@
         0
       ],
       "phase": 0,
-      "group": "left_lock",
+      "group": "left_lock_tip",
       "type": "item",
       "itemModel": "display_custom:colors/6688cc",
       "itemMaterial": "PAPER"
@@ -2417,9 +2417,9 @@
       "id": "right_side_hair_2",
       "material": "IRON_BLOCK",
       "position": [
-        -0.05,
-        -0.41500000000000004,
-        0.14500000000000002
+        -0.003,
+        -0.089,
+        0.042
       ],
       "rotation": [
         14.167057575733317,
@@ -2437,7 +2437,7 @@
         0
       ],
       "phase": 0,
-      "group": "right_lock",
+      "group": "right_lock_tip",
       "type": "item",
       "itemModel": "display_custom:colors/6688cc",
       "itemMaterial": "PAPER"
@@ -3899,7 +3899,13 @@
         1,
         1,
         1
-      ]
+      ],
+      "physics": {
+        "frequency": 2,
+        "damping": 0.75,
+        "response": 4.3,
+        "maxAngle": 12
+      }
     },
     {
       "tags": [
@@ -3965,7 +3971,13 @@
         1,
         1,
         1
-      ]
+      ],
+      "physics": {
+        "frequency": 2.7,
+        "damping": 0.68,
+        "response": 4.6,
+        "maxAngle": 14
+      }
     },
     {
       "tags": [
@@ -4130,7 +4142,13 @@
         1,
         1,
         1
-      ]
+      ],
+      "physics": {
+        "frequency": 2.55,
+        "damping": 0.69,
+        "response": 4.5,
+        "maxAngle": 14
+      }
     },
     {
       "tags": [
@@ -4276,6 +4294,102 @@
         1,
         1
       ]
+    },
+    {
+      "id": "back_hair_tip",
+      "group": "back_hair",
+      "kind": "bone",
+      "position": [
+        0,
+        -0.51,
+        -0.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "length": 0.16,
+      "physics": {
+        "frequency": 2.6,
+        "damping": 0.65,
+        "response": 2.1,
+        "maxAngle": 8
+      }
+    },
+    {
+      "id": "left_lock_tip",
+      "group": "left_lock",
+      "kind": "bone",
+      "position": [
+        0.047,
+        -0.326,
+        0.103
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "length": 0.09,
+      "physics": {
+        "frequency": 3,
+        "damping": 0.62,
+        "response": 2.4,
+        "maxAngle": 8
+      }
+    },
+    {
+      "id": "right_lock_tip",
+      "group": "right_lock",
+      "kind": "bone",
+      "position": [
+        -0.047,
+        -0.326,
+        0.103
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ],
+      "pivot": [
+        0,
+        0,
+        0
+      ],
+      "length": 0.09,
+      "physics": {
+        "frequency": 2.85,
+        "damping": 0.64,
+        "response": 2.4,
+        "maxAngle": 8
+      }
     }
   ],
   "animations": {

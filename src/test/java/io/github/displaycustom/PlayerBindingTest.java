@@ -40,6 +40,21 @@ class PlayerBindingTest {
         Model withName=new Model(7,m.name(),m.parts(),clips,m.groups(),null,m.info());assertEquals("stride",PlayerAnimation.clip(withName,"run"));
         assertNull(PlayerAnimation.clip(new Model(1,"static",List.of()),"stand"));
     }
+    @Test void duplicateTagsUseFirstMatchingAnimationInModelFileOrder(){
+        var json=JsonParser.parseString(JSON).getAsJsonObject();
+        json.addProperty("version",9);
+        var animations=json.getAsJsonObject("animations");
+        assertNull(PlayerAnimation.clip(Model.read(new StringReader(json.toString())),"hurt"));
+        animations.getAsJsonObject("stride").getAsJsonArray("tags").add("stand");
+        var hurt=JsonParser.parseString("""
+            {"duration":0.35,"loop":false,"parallel":true,"tags":["hurt"],"tracks":{}}
+            """);
+        animations.add("z_hurt",hurt);
+        animations.add("a_hurt",hurt);
+        Model model=Model.read(new StringReader(json.toString())).validate();
+        assertEquals("breathe",PlayerAnimation.clip(model,"stand"));
+        assertEquals("z_hurt",PlayerAnimation.clip(model,"hurt"));
+    }
     @Test void statePriorityDistinguishesMotionSneakRidingAndAirborne(){
         assertEquals("climb",PlayerAnimation.state(new PlayerAnimation.State(false,false,false,false,false,true,true,true,true,true)));
         assertEquals("sleep",PlayerAnimation.state(new PlayerAnimation.State(true,false,false,false,false,true,true,true,true,true)));
@@ -75,7 +90,7 @@ class PlayerBindingTest {
                 case "tagsType"->r.getAsJsonArray("groups").get(0).getAsJsonObject().addProperty("tags","body");
                 case "tagsValue"->r.getAsJsonArray("groups").get(0).getAsJsonObject().getAsJsonArray("tags").set(0,new JsonPrimitive(3));
                 case "roleConflict"->r.getAsJsonArray("groups").get(0).getAsJsonObject().getAsJsonArray("tags").add("head");
-                case "duplicateState"->r.getAsJsonObject("animations").getAsJsonObject("stride").getAsJsonArray("tags").add("stand");
+                case "duplicateState"->r.getAsJsonObject("animations").getAsJsonObject("stride").getAsJsonArray("tags").add("walk");
                 case "unknownState"->r.getAsJsonObject("animations").getAsJsonObject("stride").getAsJsonArray("tags").add("dance");
             }assertThrows(IllegalArgumentException.class,()->Model.read(new StringReader(r.toString())),bad);
         }

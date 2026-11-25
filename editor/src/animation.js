@@ -4,6 +4,10 @@ export const trs=part=>({position:[...part.position],rotation:[...part.rotation]
 export const ITEM_USE_STATES={hold:'握持',charge:'蓄力',use:'使用'};
 export const isHurt=clip=>Array.isArray(clip?.tags)&&clip.tags.includes('hurt');
 export const runsInParallel=clip=>clip?.parallel??(!!clip?.itemUse||isHurt(clip));
+export function countLimitedAnimations(animations){
+  const clips=Object.values(animations??{});
+  return clips.length-Number(clips.some(isHurt));
+}
 const ITEM_FAMILIES=new Set('sword spear axe trident mace shield pickaxe fishing_rod bow elytra crossbow other'.split(' '));
 const itemSelector=id=>typeof id==='string'&&(id==='*'||/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(id)||id.startsWith('#')&&ITEM_FAMILIES.has(id.slice(1)));
 export function vector(v,min,max,label){
@@ -12,7 +16,7 @@ export function vector(v,min,max,label){
 }
 export function validateAnimations(input,parts){
   if(input==null)return undefined;
-  if(typeof input!=='object'||Array.isArray(input)||Object.values(input).filter(clip=>!isHurt(clip)).length>32)throw Error('普通动画最多 32 段，可另设一段受伤动画');
+  if(typeof input!=='object'||Array.isArray(input)||countLimitedAnimations(input)>32)throw Error('最多 32 段动画，首段受伤动画不占额度');
   const ids=new Set(parts.map(p=>p.id)),out={},itemRules=new Set();let count=0;
   for(const [name,clip] of Object.entries(input)){
     if(!/^[a-z][a-z0-9_-]{0,47}$/.test(name)||['constructor','prototype','__proto__'].includes(name))throw Error('动画名称需为小写字母开头的标识符');

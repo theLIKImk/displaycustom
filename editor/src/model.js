@@ -16,9 +16,25 @@ export const MATERIALS = {
 };
 export const displayType=part=>part.type??(part.itemModel!=null?'item':'block');
 export const MAX_PARTS = 1024;
+export const GROUP_PHYSICS_FIELDS = {
+  frequency: {min: .5, max: 6, step: .1, initial: 2.5, label: '回弹频率（Hz）'},
+  damping: {min: .2, max: 2, step: .05, initial: .7, label: '阻尼比'},
+  response: {min: .1, max: 45, step: .1, initial: 4, label: '惯性响应'},
+  maxAngle: {min: 1, max: 45, step: 1, initial: 15, label: '单轴最大摆角（°）'},
+};
+
+function validateGroupPhysics(value) {
+  if (value == null) return undefined;
+  if (typeof value !== 'object' || Array.isArray(value)) throw Error('组的物理设置必须是对象');
+  return Object.fromEntries(Object.entries(GROUP_PHYSICS_FIELDS).map(([key, {min, max, label}]) => {
+    const number = value[key];
+    if (!Number.isFinite(number) || number < min || number > max) throw Error(label + '需为 ' + min + '–' + max);
+    return [key, number];
+  }));
+}
 
 export function validateModel(value) {
-  if (!value || ![1,2,3,4,5,6,7,8,9].includes(value.version)) throw Error('只支持 version 为 1–9 的模型文件');
+  if (!value || !Number.isInteger(value.version) || value.version < 1 || value.version > 10) throw Error('只支持 version 为 1–10 的模型文件');
   const info=validateInfo(value.info);
   if (typeof value.name !== 'string' || !/^[a-z0-9_-]{1,48}$/.test(value.name)) throw Error('模型名需为 1–48 位小写字母、数字、下划线或短横线');
   if (!Array.isArray(value.parts) || value.parts.length < 1 || value.parts.length > MAX_PARTS) throw Error(`部件数量必须为 1–${MAX_PARTS}`);
@@ -58,12 +74,12 @@ export function validateModel(value) {
     ids.add(g.id);if(g.kind!=null&&!['group','bone'].includes(g.kind))throw Error('节点类型需为 group 或 bone');
     if(g.length!=null&&(!Number.isFinite(g.length)||g.length<.01||g.length>32))throw Error('骨骼长度需为 0.01–32');
     const tags=validateTags(g.tags,ROLES,1);
-    return {...(tags?{tags}:{}),...(g.group!=null?{group:g.group}:{}),...(g.pivot?{pivot:vector(g.pivot,-32,32,'支点')}:{}),...(g.kind?{kind:g.kind}:{}),...(g.length!=null?{length:g.length}:{}),id:g.id,position:vector(g.position,-32,32,'组位置'),rotation:vector(g.rotation,-360,360,'组旋转'),scale:vector(g.scale,.01,16,'组尺寸')};
+    const physics = validateGroupPhysics(g.physics);
+    return {...(tags?{tags}:{}),...(physics?{physics}:{}),...(g.group!=null?{group:g.group}:{}),...(g.pivot?{pivot:vector(g.pivot,-32,32,'支点')}:{}),...(g.kind?{kind:g.kind}:{}),...(g.length!=null?{length:g.length}:{}),id:g.id,position:vector(g.position,-32,32,'组位置'),rotation:vector(g.rotation,-360,360,'组旋转'),scale:vector(g.scale,.01,16,'组尺寸')};
   });
   for(const g of groups){const seen=new Set([g.id]);let parent=g.group;while(parent){if(seen.has(parent))throw Error('组或骨骼不能循环嵌套');seen.add(parent);const ancestor=groups.find(n=>n.id===parent);if(!ancestor)throw Error('父组不存在');parent=ancestor.group;if(seen.size>32)throw Error('嵌套层级过深');}}
   for(const p of parts)if(p.group!=null&&!groups.some(g=>g.id===p.group))throw Error('元素引用不存在的组');
   const animations=validateAnimations(value.animations,[...parts,...groups]);
-  const stateTags=Object.values(animations??{}).flatMap(c=>c.tags??[]);if(new Set(stateTags).size!==stateTags.length)throw Error('每个状态标签只能分配给一个动画');
   let playback;
   if(value.playback!=null){
     const names=value.playback.animations;
@@ -76,7 +92,7 @@ export function validateModel(value) {
   const tagged=info||[...parts,...groups,...Object.values(animations??{})].some(p=>p.tags);
   const itemBinding=heldHands.size||Object.values(animations??{}).some(clip=>clip.itemUse);
   const parallel=Object.values(animations??{}).some(clip=>clip.parallel!=null||clip.itemUse?.timing||clip.tags?.includes('hurt'));
-  const version=parallel?9:itemBinding?Math.max(8,value.version):tagged?Math.max(7,value.version):motion?Math.max(6,value.version):modern?Math.max(5,value.version):parts.some(p=>p.textStyle)?Math.max(4,value.version):extended?Math.max(3,value.version):parts.some(p=>p.type!=null||p.itemMaterial!=null||p.text!=null)?Math.max(2,value.version):value.version;
+  const version=groups.some(group=>group.physics)?10:parallel?Math.max(9,value.version):itemBinding?Math.max(8,value.version):tagged?Math.max(7,value.version):motion?Math.max(6,value.version):modern?Math.max(5,value.version):parts.some(p=>p.textStyle)?Math.max(4,value.version):extended?Math.max(3,value.version):parts.some(p=>p.type!=null||p.itemMaterial!=null||p.text!=null)?Math.max(2,value.version):value.version;
   return {version, name:value.name,...(info?{info}:{}), parts,...(groups.length?{groups}:{}),...(animations&&Object.keys(animations).length?{animations}:{}),...(playback?{playback}:{})};
 }
 

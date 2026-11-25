@@ -1,12 +1,43 @@
 import {Matrix4,Euler,Quaternion,Vector3} from 'three';
 import {sampleLayers,trs,sampleFrameState} from './animation.js';
 export function trsMatrix(value){return new Matrix4().compose(new Vector3(...value.position),new Quaternion().setFromEuler(new Euler(...value.rotation.map(n=>n*Math.PI/180),'XYZ')),new Vector3(...value.scale));}
+function localMatrix(pose, pivot, swing) {
+  const matrix = new Matrix4().makeTranslation(...pose.position).multiply(new Matrix4().makeTranslation(...pivot));
+  const radians = Math.PI / 180;
+  const rotation = new Euler(...pose.rotation.map(angle => angle * radians), 'XYZ');
+  matrix.multiply(new Matrix4().makeRotationFromEuler(rotation));
+  if (swing?.x) matrix.multiply(new Matrix4().makeRotationX(swing.x * radians));
+  if (swing?.z) matrix.multiply(new Matrix4().makeRotationZ(swing.z * radians));
+  return matrix.scale(new Vector3(...pose.scale)).multiply(new Matrix4().makeTranslation(...pivot.map(value => -value)));
+}
 export function nodeMatrix(model,node,clips,time,wrap=true,seen=new Set()){
   if(seen.has(node.id))throw Error('循环层级');seen.add(node.id);
-  const pose=sampleLayers(node,clips,time,wrap),pivot=node.pivot??[0,0,0];
-  const local=new Matrix4().makeTranslation(...pose.position).multiply(new Matrix4().makeTranslation(...pivot));
-  const rs=trsMatrix({...pose,position:[0,0,0]});local.multiply(rs).multiply(new Matrix4().makeTranslation(...pivot.map(n=>-n)));
+  const local=localMatrix(sampleLayers(node,clips,time,wrap),node.pivot??[0,0,0]);
   const parent=model.groups?.find(g=>g.id===node.group);return parent?nodeMatrix(model,parent,clips,time,wrap,seen).multiply(local):local;
+}
+
+/** Frame-local matrix cache used by the preview and by its joint solver. */
+export function nodeMatrices(model, clips, seconds, wrap, swingAt) {
+  const groups = new Map((model.groups ?? []).map(group => [group.id, group]));
+  const cache = new Map();
+  function matrixFor(node) {
+    if (cache.has(node.id)) return cache.get(node.id);
+    const parent = groups.get(node.group);
+    const parentMatrix = parent ? matrixFor(parent) : null;
+    const pose = sampleLayers(node, clips, seconds, wrap);
+    const pivot = node.pivot ?? [0, 0, 0];
+    let swing;
+    if (node.physics && swingAt) {
+      const anchor = new Vector3(...pose.position).add(new Vector3(...pivot));
+      if (parentMatrix) anchor.applyMatrix4(parentMatrix);
+      swing = swingAt(node, anchor);
+    }
+    const matrix = localMatrix(pose, pivot, swing);
+    if (parentMatrix) matrix.premultiply(parentMatrix);
+    cache.set(node.id, matrix);
+    return matrix;
+  }
+  return matrixFor;
 }
 export function partMatrix(model,part,clips,time,wrap=true){return nodeMatrix(model,part,clips,time,wrap);}
 export function ancestors(model,node){const result=[];let id=node.group;while(id){const g=model.groups?.find(g=>g.id===id);if(!g||result.some(a=>a.id===id))throw Error('无效层级');result.push(g);id=g.group;}return result;}

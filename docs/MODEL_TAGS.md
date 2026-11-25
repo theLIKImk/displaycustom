@@ -51,7 +51,7 @@ Blockbench 里的方盒用于定位和预览。游戏内材质由 Minecraft 资�
 
 1. 切换到 **动画（Animate）**，在动画列表新增动作，例如 `walk_cycle`。在动画设置中填写时长。站立、行走等持续动作可设为循环。时间轴用秒，Minecraft 的 1 tick 对应 0.05 秒。
 2. 选中大纲里的**骨骼组**，把播放头移到目标时间，给位置、旋转或缩放通道加关键帧。导出支持局部数值轨道与 **线性（Linear）**、**定格（Step）** 插值。要单独动画化一个新建方盒，先给它建一个骨骼组，再对该组打关键帧。
-3. 在动画列表选中刚做好的片段。打开 **编辑 → Display Custom 属性…**，在 **动画规则** 文本框填入 `{"tags":["walk"]}`。时长与循环方式在 Blockbench 动画设置里改。每个状态标签在整份模型中只分配一次。
+3. 在动画列表选中刚做好的片段。打开 **编辑 → Display Custom 属性…**，在 **动画规则** 文本框填入 `{"tags":["walk"]}`。时长与循环方式在 Blockbench 动画设置里改。同一个状态标签分配给多段动画时，服务端会提示冲突，并按模型中动画的顺序选用第一段。
 
 ![动画模式中选中 hit_face 动作和 eye_left 骨骼，下方时间线显示三个姿态通道](images/blockbench/03-animation-timeline.png)
 
@@ -117,3 +117,20 @@ Blockbench 里的方盒用于定位和预览。游戏内材质由 Minecraft 资�
 2. 将 JSON 放进 `plugins/DisplayCustom/models/`，执行 `/dc reload`。使用自定义材质时，在 Minecraft 客户端启用对应资源包。
 3. 执行 `/dc modelinfo my_model` 核对头部标签、状态映射、物品规则和握点。执行 `/dc use my_model` 绑定，再检查转头、走跑、握持武器和受伤表情。需要看自己的模型时使用 `/dc showmemodel`。
 4. 单独测试动作时，用 `/dc spawn my_model` 获取实例 ID，再用 `/dc play <实例ID> <动画名> 1` 播放。
+
+## 7. 骨骼摆动物理
+
+选中组或骨骼，在 **编辑 → Display Custom 属性…** 的节点 JSON 中添加以下字段。桥接会导出 JSON v10。
+
+```json
+{"physics":{"frequency":2.5,"damping":0.7,"response":4,"maxAngle":15}}
+```
+
+| 参数 | 范围 | 用途 |
+| --- | --- | --- |
+| `frequency` | 0.5–6 | 回弹频率，单位 Hz |
+| `damping` | 0.2–2 | 阻尼比，值越大越快抑制来回摆动 |
+| `response` | 0.1–45 | 支点每移动 1 方块/秒所产生的目标摆角，单位度 |
+| `maxAngle` | 1–45 | 每轴摆角上限，单位度 |
+
+将发束等部件放在该骨骼下，支点对准发束与父级的连接处。摆动叠加在关键帧之上。打开 Display Studio 并选中骨骼，可在 **摆动物理 → 测试摆动** 预览移动、转身和停步。范例 `whale_girl` 的后发、两侧发束和发梢已设置独立参数。

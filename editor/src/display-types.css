@@ -1,0 +1,10 @@
+#block-options>label,#item-options>label,#text-options>label{margin-top:16px}
+#part-type{border-color:#42695e;color:#b3e4d5}
+#text-content{font:12px/1.7 'Segoe UI','Microsoft YaHei',sans-serif;width:100%;resize:vertical;background:#121a23;border:1px solid #34404e;color:#e5edf5;padding:10px;border-radius:5px}
+.preview-note,.numeric-hint{font-size:10px;line-height:1.8;color:#829bab;margin:12px 0}
+.preview-note{border-left:2px solid #48675e;padding-left:9px}.numeric-hint{color:#a2c6bc}
+.types-demo{width:100%;margin-top:10px;font-size:11px;padding:7px;background:#263b3b;color:#b0ebd6}
+.axis-input{padding-left:0}.axis-grip{padding:9px 7px;display:inline-block;cursor:ew-resize;user-select:none;touch-action:none;border-radius:4px 0 0 4px}
+.axis-grip:hover,.axis-grip:focus-visible,.axis-grip.scrubbing{background:#31594e;color:#b7ffe3;outline:none}
+.axis-grip.scrubbing{box-shadow:inset 0 0 0 1px #86ecd3}
+@media(max-width:760px){#block-options,#item-options,#text-options,.preview-note,.numeric-hint{grid-column:1/-1}.types-demo{margin-top:7px}}

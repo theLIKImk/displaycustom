@@ -72,7 +72,7 @@ node scripts/build-blockbench-plugin.mjs
 
 - 服务端插件生成在 `target/display-custom-0.0.1.jar`。需要本地 Maven 依赖时，将 `package` 换成 `install`。
 - Blockbench 扩展生成在 `release/display_custom_bridge.js`，可在 Blockbench 的插件管理界面从文件加载。
-- `editor/src/` 提供两个插件构建与测试所用的共享模型协议和资源包代码。
+- 运行 `npm run dev --prefix editor` 启动 Display Studio 网页编辑器。可用 `npm test --prefix editor` 执行测试。
 
 ## 安装
 

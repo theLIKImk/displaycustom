@@ -4,19 +4,27 @@ import com.google.gson.*;
 import java.io.Reader;
 import java.util.*;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
-/** JSON v1-v6: typed displays, grouped TRS layers and timed sound events. */
+/** Display Custom model JSON. */
 public record Model(int version, String name, List<Part> parts, Map<String, Animation> animations, List<Group> groups, Playback playback, ModelInfo info) {
     public static final int MAX_PARTS = 1024;
     public static final int MIN_VERSION = 1;
-    public static final int MAX_VERSION = 9;
+    public static final int MAX_VERSION = 10;
     public static final String SUPPORTED_VERSIONS = MIN_VERSION + "–" + MAX_VERSION;
     public Model(int version,String name,List<Part> parts,Map<String,Animation> animations,List<Group> groups,Playback playback){this(version,name,parts,animations,groups,playback,null);}
     public Model(int version, String name, List<Part> parts) { this(version,name,parts,null,null,null); }
     public Model(int version,String name,List<Part> parts,Map<String,Animation> animations){this(version,name,parts,animations,null,null);}
-    public record Group(String id,float[] position,float[] rotation,float[] scale,String group,String kind,float[] pivot,Float length,List<String> tags) {
+    public record Group(String id,float[] position,float[] rotation,float[] scale,String group,String kind,float[] pivot,Float length,List<String> tags,Physics physics) {
+        public Group(String id,float[] p,float[] r,float[] s,String group,String kind,float[] pivot,Float length,List<String> tags){this(id,p,r,s,group,kind,pivot,length,tags,null);}
         public Group(String id,float[] p,float[] r,float[] s,String group,String kind,float[] pivot,Float length){this(id,p,r,s,group,kind,pivot,length,null);}
         public Group(String id,float[] p,float[] r,float[] s){this(id,p,r,s,null,null,null,null);}
+    }
+    public record Physics(float frequency, float damping, float response, float maxAngle) {
+        private boolean valid() {
+            return frequency >= .5f && frequency <= 6 && damping >= .2f && damping <= 2
+                && response >= .1f && response <= 45 && maxAngle >= 1 && maxAngle <= 45;
+        }
     }
     public record Playback(List<String> animations) {}
     public record SoundEvent(float time,String sound,float volume,float pitch) {}
@@ -66,6 +74,11 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         JsonObject root=element.getAsJsonObject();
         ModelInfo.validateJson(root.get("info"));
         for(String field:List.of("parts","groups"))if(root.has(field)&&root.get(field).isJsonArray())for(var node:root.getAsJsonArray(field))if(node.isJsonObject())ModelInfo.validateTagsJson(node.getAsJsonObject().get("tags"));
+        if (root.has("groups") && root.get("groups").isJsonArray()) {
+            for (var entry : root.getAsJsonArray("groups")) {
+                if (entry.isJsonObject()) validatePhysicsJson(entry.getAsJsonObject().get("physics"));
+            }
+        }
         if(root.has("animations")&&root.get("animations").isJsonObject())for(var clip:root.getAsJsonObject("animations").entrySet())if(clip.getValue().isJsonObject())ModelInfo.validateTagsJson(clip.getValue().getAsJsonObject().get("tags"));
         // Migrate 0.2 colors in memory; never rewrite the user's source file.
         if(root.has("parts") && root.get("parts").isJsonArray()) for(JsonElement entry:root.getAsJsonArray("parts")) {
@@ -99,6 +112,16 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
             }
         }
         return new Gson().fromJson(root,Model.class).validate();
+    }
+    private static void validatePhysicsJson(JsonElement value) {
+        if (value == null || value.isJsonNull()) return;
+        if (!value.isJsonObject()) throw Messages.failure("error.model.physics");
+        var fields = value.getAsJsonObject();
+        for (String name : List.of("frequency", "damping", "response", "maxAngle")) {
+            var field = fields.get(name);
+            if (field == null || !field.isJsonPrimitive() || !field.getAsJsonPrimitive().isNumber())
+                throw Messages.failure("error.model.physics");
+        }
     }
     public Model validate() {
         if(version<MIN_VERSION || version>MAX_VERSION)
@@ -140,6 +163,7 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
                 if(g.kind!=null&&!Set.of("group","bone").contains(g.kind))throw Messages.failure("error.model.node-type");
                 if(g.pivot!=null)vector(g.pivot,-32,32,"pivot");
                 if(g.length!=null&&(!Float.isFinite(g.length)||g.length<.01||g.length>32))throw Messages.failure("error.model.bone-length");
+                if(g.physics!=null && (version<10 || !g.physics.valid()))throw Messages.failure("error.model.physics");
                 groupIds.add(g.id);validateTRS(g.position,g.rotation,g.scale);
             }
         }
@@ -150,15 +174,14 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
             for(String n:playback.animations)if(animations==null||!animations.containsKey(n))throw Messages.failure("error.model.playlist-clip");
         }
         if(animations!=null) {
-            Set<String> stateTags=new HashSet<>();
             Set<String> itemRules=new HashSet<>();
-            int regularClips=(int)animations.values().stream().filter(clip->clip==null||!clip.isHurt()).count();
-            if(animations.isEmpty() || ModelLimits.exceeds(regularClips,ModelLimits.maxAnimations))throw Messages.failure("error.model.clip-limit", ModelLimits.describe("max-animations",ModelLimits.maxAnimations));
+            int limitedClips=animations.size()-(animations.values().stream().anyMatch(clip->clip!=null&&clip.isHurt())?1:0);
+            if(animations.isEmpty() || ModelLimits.exceeds(limitedClips,ModelLimits.maxAnimations))throw Messages.failure("error.model.clip-limit", ModelLimits.describe("max-animations",ModelLimits.maxAnimations));
             int count=0;
             for(var e:animations.entrySet()) {
                 if(!e.getKey().matches("[a-z][a-z0-9_-]{0,47}") || Set.of("constructor","prototype","__proto__").contains(e.getKey()))throw Messages.failure("error.model.clip-id");
                 Animation a=e.getValue();
-                if(a!=null){ModelInfo.validateTags(a.tags,ModelInfo.STATES,ModelInfo.STATES.size(),version);if(a.tags!=null)for(String tag:a.tags)if(!stateTags.add(tag))throw Messages.failure("error.model.tag-duplicate", tag);}
+                if(a!=null)ModelInfo.validateTags(a.tags,ModelInfo.STATES,ModelInfo.STATES.size(),version);
                 if(a==null || !Float.isFinite(a.duration) || a.duration<.1f || a.duration>120 || a.tracks==null)throw Messages.failure("error.model.clip-shape");
                 if(a.parallel!=null&&version<9)throw Messages.failure("error.model.parallel-version");
                 if(a.isHurt()&&(version<9||a.loop||!a.runsInParallel()||a.tags.size()!=1||a.itemUse!=null))
@@ -207,11 +230,15 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
     public record MotionState(boolean visible,boolean step,String stepSegments) {
         public boolean snapFrom(MotionState previous){return previous==null?step:visible!=previous.visible||!stepSegments.equals(previous.stepSegments);}
     }
+    private static final MotionState DEFAULT_MOTION = new MotionState(true,false,"");
     public static MotionState frameState(String id,Animation clip,double seconds,boolean wrap){
-        double time=clip==null?0:clip.loop&&wrap?((seconds%clip.duration)+clip.duration)%clip.duration:Math.max(0,Math.min(clip.duration,seconds));
-        boolean visible=true;String interpolation=clip==null?null:clip.interpolation;int index=-1;
-        for(var f:clip==null?List.<Keyframe>of():clip.tracks.getOrDefault(id,List.of())){if(f.time>time+1e-7)break;index++;if(f.visible!=null)visible=f.visible;interpolation=f.interpolation==null?clip.interpolation:f.interpolation;}
-        boolean step=clip!=null&&clip.tracks.containsKey(id)&&"step".equals(interpolation);return new MotionState(visible,step,step?id+":"+index+";":"");
+        if(clip==null)return DEFAULT_MOTION;
+        var frames=clip.tracks.get(id);
+        if(frames==null)return DEFAULT_MOTION;
+        double time=clip.loop&&wrap?((seconds%clip.duration)+clip.duration)%clip.duration:Math.max(0,Math.min(clip.duration,seconds));
+        boolean visible=true;String interpolation=clip.interpolation;int index=-1;
+        for(var f:frames){if(f.time>time+1e-7)break;index++;if(f.visible!=null)visible=f.visible;interpolation=f.interpolation==null?clip.interpolation:f.interpolation;}
+        boolean step="step".equals(interpolation);return !visible||step?new MotionState(visible,step,step?id+":"+index+";":""):DEFAULT_MOTION;
     }
     public MotionState motion(Part part,Animation clip,double seconds,boolean wrap){
         return motion(part,clip,seconds,wrap,null,0);
@@ -219,6 +246,14 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
     record Layer(Animation clip,double seconds) {
         static Layer of(Animation clip,double seconds){return clip==null?null:new Layer(clip,seconds);}
         boolean appliesTo(String id){return !clip.runsInParallel()||clip.tracks.containsKey(id);}
+
+        @Override public boolean equals(Object other) {
+            return other instanceof Layer layer && clip == layer.clip && Double.compare(seconds, layer.seconds) == 0;
+        }
+
+        @Override public int hashCode() {
+            return 31 * System.identityHashCode(clip) + Double.hashCode(seconds);
+        }
     }
     private static Layer overlay(String id,Layer action,Layer reaction){
         if(reaction!=null&&reaction.appliesTo(id))return reaction;
@@ -251,8 +286,10 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         return new float[]{a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t};
     }
     public static Keyframe sample(Part p,Animation a,double seconds,boolean wrap) {
-        var frames=a.tracks.get(p.id);
-        if(frames==null || frames.isEmpty())return new Keyframe(0,p.position,p.rotation,p.scale);
+        return sample(a.tracks.get(p.id),a,seconds,wrap,new Keyframe(0,p.position,p.rotation,p.scale));
+    }
+    private static Keyframe sample(List<Keyframe> frames,Animation a,double seconds,boolean wrap,Keyframe fallback) {
+        if(frames==null || frames.isEmpty())return fallback;
         double time=a.loop && wrap ? ((seconds%a.duration)+a.duration)%a.duration : Math.max(0,Math.min(a.duration,seconds));
         if(time<=frames.getFirst().time)return frames.getFirst();
         if(time>=frames.getLast().time)return frames.getLast();
@@ -283,10 +320,9 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
     }
     private static Keyframe layered(String id,float[] pos,float[] rotation,float[] scale,Map<String,Animation> clips,List<String> names,double seconds,boolean wrap,Layer action,Layer reaction){
         Keyframe value=new Keyframe(0,pos,rotation,scale);
-        var proxy=new Part(id,"IRON_BLOCK",pos,rotation,scale,null,0);
         var layer=overlay(id,action,reaction);
-        if(layer!=null)return sample(proxy,layer.clip,layer.seconds,true);
-        for(String name:names){Animation clip=clips.get(name);if(clip.tracks.containsKey(id))value=sample(proxy,clip,seconds,wrap);}
+        if(layer!=null)return sample(layer.clip.tracks.get(id),layer.clip,layer.seconds,true,value);
+        for(String name:names){Animation clip=clips.get(name);if(clip.tracks.containsKey(id))value=sample(clip.tracks.get(id),clip,seconds,wrap,value);}
         return value;
     }
     public Matrix4f matrix(Part p,List<String> names,double seconds,boolean wrap){
@@ -331,6 +367,175 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         if(g.group!=null)for(Group parent:groups)if(parent.id.equals(g.group))return groupMatrix(parent,names,seconds,wrap,seen,headYaw,headPitch,action,reaction).mul(local);
         return local;
     }
+    record PoseInput(List<String> names, double seconds, float headYaw, float headPitch, Layer action, Layer reaction) {}
+    record PartPose(Matrix4f matrix, MotionState motion, TextValue text, boolean overlaid) {}
+    record PhysicalPose(PartPose[] parts, SecondaryMotion.State state) {}
+
+    /** Samples a validated model using only model data. Matrices returned by the sampler are read-only to callers. */
+    static final class PoseSampler {
+        private final Model model;
+        private final Map<String, Integer> groupIndexes = new HashMap<>();
+        private final int[] groupParents;
+        private final int[] partParents;
+        private final boolean[] groupHeads;
+        private final boolean[] partHeads;
+        private final boolean hasHead;
+        final boolean hasPhysics;
+        private final PartPose[] defaultPose;
+        final int[] heldSlots;
+
+        PoseSampler(Model model) {
+            this.model = model;
+            int groupCount = model.groups == null ? 0 : model.groups.size();
+            groupParents = new int[groupCount];
+            groupHeads = new boolean[groupCount];
+            boolean head = false;
+            boolean physics = false;
+            for (int index = 0; index < groupCount; index++) groupIndexes.put(model.groups.get(index).id, index);
+            for (int index = 0; index < groupCount; index++) {
+                Group group = model.groups.get(index);
+                groupParents[index] = groupIndexes.getOrDefault(group.group, -1);
+                groupHeads[index] = model.headRoot(group.tags, group.group);
+                head |= groupHeads[index];
+                physics |= group.physics != null;
+            }
+            partParents = new int[model.parts.size()];
+            partHeads = new boolean[model.parts.size()];
+            var held = new ArrayList<Integer>();
+            for (int index = 0; index < model.parts.size(); index++) {
+                Part part = model.parts.get(index);
+                partParents[index] = groupIndexes.getOrDefault(part.group, -1);
+                partHeads[index] = model.headRoot(part.tags, part.group);
+                head |= partHeads[index];
+                if (part.heldItem != null) held.add(index);
+            }
+            hasHead = head;
+            hasPhysics = physics;
+            heldSlots = held.stream().mapToInt(Integer::intValue).toArray();
+            defaultPose = new Frame(new PoseInput(List.of(), 0, 0, 0, null, null)).sample();
+        }
+
+        PartPose[] sample(PoseInput input) {
+            if (input.names.isEmpty() && input.action == null && input.reaction == null
+                && (!hasHead || input.headYaw == 0 && input.headPitch == 0)) return defaultPose;
+            return new Frame(input).sample();
+        }
+
+        PhysicalPose sample(PoseInput input, SecondaryMotion.Body body, SecondaryMotion.State previous) {
+            var frame = new Frame(input, body, previous);
+            var parts = frame.sample();
+            return new PhysicalPose(parts, new SecondaryMotion.State(body, frame.joints, frame.inMotion));
+        }
+
+        PoseInput input(List<String> names, double seconds, float headYaw, float headPitch, Layer action, Layer reaction) {
+            return new PoseInput(names, seconds, hasHead ? headYaw : 0, hasHead ? headPitch : 0, action, reaction);
+        }
+
+        private final class Frame {
+            private final PoseInput input;
+            private final Animation active;
+            private final Map<String, Animation> clips;
+            private final PartPose[] groupPoses = new PartPose[groupParents.length];
+            private final float yaw;
+            private final float pitch;
+            private final SecondaryMotion.Body body;
+            private final SecondaryMotion.State previous;
+            private final SecondaryMotion.Joint[] joints;
+            private final double bodyCos, bodySin, elapsed;
+            private boolean inMotion;
+
+            Frame(PoseInput input) {
+                this(input, null, null);
+            }
+
+            Frame(PoseInput input, SecondaryMotion.Body body, SecondaryMotion.State previous) {
+                this.input = input;
+                clips = model.animations == null ? Map.of() : model.animations;
+                active = input.names.isEmpty() ? null : clips.get(input.names.getFirst());
+                yaw = (float) Math.toRadians(-input.headYaw);
+                pitch = (float) Math.toRadians(input.headPitch);
+                this.body = body;
+                this.previous = previous;
+                joints = body == null ? null : new SecondaryMotion.Joint[groupParents.length];
+                double bodyYaw = body == null ? 0 : Math.toRadians(body.yaw());
+                bodyCos = Math.cos(bodyYaw);
+                bodySin = Math.sin(bodyYaw);
+                long ticks = body != null && previous != null && body.continuousFrom(previous.body())
+                    ? body.tick() - previous.body().tick() : 0;
+                elapsed = ticks <= 5 ? ticks / 20.0 : previous.moving() ? 0 : .05;
+            }
+
+            PartPose[] sample() {
+                PartPose[] result = new PartPose[model.parts.size()];
+                for (int index = 0; index < result.length; index++) {
+                    Part part = model.parts.get(index);
+                    var value = layered(part.id, part.position, part.rotation, part.scale, clips,
+                        input.names, input.seconds, true, input.action, input.reaction);
+                    Matrix4f local = matrix(part, value.position, value.rotation, value.scale);
+                    if (partHeads[index] && (yaw != 0 || pitch != 0)) {
+                        var p = value.position;
+                        local = new Matrix4f().translation(p[0], p[1], p[2]).rotateY(yaw).rotateX(pitch)
+                            .translate(-p[0], -p[1], -p[2]).mul(local);
+                    }
+                    TextValue text = part.entityType().equals("text")
+                        ? model.layeredText(part, active, input.seconds, input.action, input.reaction) : null;
+                    result[index] = compose(part.id, local, partParents[index], text);
+                }
+                return result;
+            }
+
+            private PartPose group(int index) {
+                var cached = groupPoses[index];
+                if (cached != null) return cached;
+                Group group = model.groups.get(index);
+                var value = layered(group.id, group.position, group.rotation, group.scale, clips,
+                    input.names, input.seconds, true, input.action, input.reaction);
+                var p = value.position;
+                var local = new Matrix4f().translation(p[0], p[1], p[2]);
+                var pivot = group.pivot;
+                if (pivot != null) local.translate(pivot[0], pivot[1], pivot[2]);
+                if (groupHeads[index]) local.rotateY(yaw).rotateX(pitch);
+                float rad = (float)(Math.PI / 180);
+                var r = value.rotation;
+                var s = value.scale;
+                local.rotateXYZ(r[0] * rad, r[1] * rad, r[2] * rad);
+                if (body != null && group.physics != null) {
+                    var joint = joint(index, group.physics, local);
+                    if (joint.moving()) {
+                        local.rotateX(joint.x() * rad).rotateZ(joint.z() * rad);
+                        inMotion = true;
+                    }
+                }
+                local.scale(s[0], s[1], s[2]);
+                if (pivot != null) local.translate(-pivot[0], -pivot[1], -pivot[2]);
+                return groupPoses[index] = compose(group.id, local, groupParents[index], null);
+            }
+
+            private SecondaryMotion.Joint joint(int index, Physics settings, Matrix4f local) {
+                var anchor = local.getTranslation(new Vector3f());
+                int parent = groupParents[index];
+                if (parent >= 0) group(parent).matrix.transformPosition(anchor);
+                double worldX = body.x() + bodyCos * anchor.x - bodySin * anchor.z;
+                double worldZ = body.z() + bodySin * anchor.x + bodyCos * anchor.z;
+                var prior = elapsed == 0 ? null : previous.joints()[index];
+                return joints[index] = SecondaryMotion.step(settings, prior, elapsed, worldX, worldZ, bodyCos, bodySin);
+            }
+
+            private PartPose compose(String id, Matrix4f local, int parentIndex, TextValue text) {
+                var motion = layeredState(id, active, input.seconds, true, input.action, input.reaction);
+                boolean overlaid = overlay(id, input.action, input.reaction) != null;
+                if (parentIndex < 0) return new PartPose(local, motion, text, overlaid);
+                PartPose parent = group(parentIndex);
+                // The destination may be the local matrix; the cached parent must stay unchanged.
+                parent.matrix.mul(local, local);
+                if (parent.motion != DEFAULT_MOTION) {
+                    motion = new MotionState(motion.visible && parent.motion.visible, motion.step || parent.motion.step,
+                        motion.stepSegments + parent.motion.stepSegments);
+                }
+                return new PartPose(local, motion, text, overlaid || parent.overlaid);
+            }
+        }
+    }
     public static TextValue sampleText(Part part,Animation clip,double seconds,boolean wrap){
         String text=part.text;TextStyle style=part.appearance(),previousStyle=style;float previousTime=0;
         double time=clip==null?0:clip.loop&&wrap?((seconds%clip.duration)+clip.duration)%clip.duration:Math.max(0,Math.min(clip.duration,seconds));
@@ -343,16 +548,23 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         return new TextValue(text,style);
     }
     public List<Trigger> soundsBetween(List<String> names,double previous,double current){
-        List<Trigger> result=new ArrayList<>();
-        if(current<previous || animations==null)return result;
+        if(current<previous || animations==null)return List.of();
+        List<Trigger> result=null;
         for(String name:names){Animation clip=animations.get(name);if(clip.sounds==null)continue;
             for(SoundEvent e:clip.sounds){
                 if(clip.loop){
                     long first=Math.max(0,(long)Math.floor((previous-e.time+1e-7)/clip.duration)+1),last=(long)Math.floor((current-e.time+1e-7)/clip.duration);
-                    for(long cycle=first;cycle<=last;cycle++)result.add(new Trigger(name,e,cycle*clip.duration+e.time));
-                }else if(e.time>previous+1e-7 && e.time<=current+1e-7)result.add(new Trigger(name,e,e.time));
+                    for(long cycle=first;cycle<=last;cycle++){
+                        if(result==null)result=new ArrayList<>();
+                        result.add(new Trigger(name,e,cycle*clip.duration+e.time));
+                    }
+                }else if(e.time>previous+1e-7 && e.time<=current+1e-7){
+                    if(result==null)result=new ArrayList<>();
+                    result.add(new Trigger(name,e,e.time));
+                }
             }
         }
+        if(result==null)return List.of();
         result.sort(Comparator.comparingDouble(Trigger::at));return result;
     }
     private static Matrix4f transform(float[] pos,float[] rotation,float[] scale){
@@ -378,11 +590,11 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         for(Part p:parts){
             var m=rendered.get(p.id());if(m==null)continue;
             if(p.entityType().equals("text")){top=Math.max(top,m.m31());continue;}
-            float offset=p.entityType().equals("block")?0:-.5f;
-            for(int n=0;n<8;n++){
-                var v=new org.joml.Vector3f((n&1)+offset,(n>>1&1)+offset,(n>>2&1)+offset);
-                top=Math.max(top,m.transformPosition(v).y);
-            }
+            float x = m.m01(), y = m.m11(), z = m.m21();
+            float offset = p.entityType().equals("block")
+                ? Math.max(0, x) + Math.max(0, y) + Math.max(0, z)
+                : (Math.abs(x) + Math.abs(y) + Math.abs(z)) * .5f;
+            top = Math.max(top, m.m31() + offset);
         }
         return top;
     }

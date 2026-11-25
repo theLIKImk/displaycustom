@@ -6,6 +6,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import io.github.displaycustom.api.DisplayCustomService;
 import org.bukkit.*;
 import org.bukkit.command.*;
@@ -37,6 +41,7 @@ import org.joml.Matrix4f;
 
 public final class DisplayCustomPlugin extends JavaPlugin implements CommandExecutor, TabCompleter, Listener {
     private static final String DEFAULT_MODEL = "pelican_bicycle";
+    private static final Matrix4f HIDDEN_PART = new Matrix4f().scale(0);
     private final Map<String, Model> models = new TreeMap<>();
     private final Map<String, Instance> instances = new LinkedHashMap<>();
     private final Map<UUID,String> worn = new HashMap<>();
@@ -47,11 +52,23 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
     private PersistentModels storage;
     private SelfBodyVisibility selfBodyVisibility;
     private long tick;
+    private int placedAnimationInterval;
+    private int placedViewDistance;
+    private int placedPoseBudget;
+    private final Map<Model, Model.PoseSampler> poseSamplers = new IdentityHashMap<>();
+    private ExecutorService poseWorker;
+    private Future<List<SampledPose>> poseBatch;
 
     private record HurtPlayback(String name, Model.Animation clip, long start) {}
+    private record PoseTimeline(long revision, long start, long actionStart, Model.Animation action,
+                                HurtPlayback hurt, List<String> base) {}
+    private record PoseJob(Instance instance, Model.PoseSampler sampler, PoseTimeline timeline, Model.PoseInput input,
+                           SecondaryMotion.Body body, SecondaryMotion.State previousMotion) {}
+    private record SampledPose(PoseJob job, Model.PartPose[] parts, SecondaryMotion.State motion, RuntimeException failure) {}
 
     private static final class Instance {
         final Model model;
+        final Model.PoseSampler sampler;
         final List<Display> entities = new ArrayList<>();
         boolean playing;
         Model.Animation action;
@@ -81,17 +98,36 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         String state;
         long blendStart=-100;
         TextDisplay nametag;
+        Location nametagLocation;
+        float nametagTop;
         Boolean nametagSneaking;
         final Map<String,Matrix4f> matrices=new HashMap<>(),blendFrom=new HashMap<>();
-        final Map<String,Model.TextValue> textValues=new HashMap<>();
-        final Map<String,Model.MotionState> motionValues=new HashMap<>();
-        Instance(Model model) { this.model = model; }
+        final Matrix4f[] sentMatrices;
+        final Model.TextValue[] textValues;
+        final Model.MotionState[] motionValues;
+        final boolean[] snap;
+        long poseRevision;
+        long lastPoseRequest = -20;
+        SampledPose readyPose, displayedPose;
+        SecondaryMotion.State secondaryMotion;
+        boolean heldDirty;
+        double dormantFinalTime = Double.NaN;
+        Instance(Model model, Model.PoseSampler sampler) {
+            this.model = model;
+            this.sampler = sampler;
+            int count = model.parts().size();
+            sentMatrices = new Matrix4f[count];
+            textValues = new Model.TextValue[count];
+            motionValues = new Model.MotionState[count];
+            snap = new boolean[count];
+        }
         void remove() { entities.forEach(Entity::remove);if(nametag!=null){nametag.remove();nametag=null;} }
     }
 
     @Override public void onEnable() {
         saveDefaultConfig();
         ModelLimits.reloadFrom(getConfig());
+        reloadPerformance();
         modelDir = getDataFolder().toPath().resolve("models");
         try {
             reloadMessages();
@@ -119,11 +155,23 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         Objects.requireNonNull(getCommand("dc")).setExecutor(this);
         Objects.requireNonNull(getCommand("dc")).setTabCompleter(this);
         getServer().getPluginManager().registerEvents(this, this);
+        poseWorker = Executors.newSingleThreadExecutor(task -> {
+            Thread thread = new Thread(task, "DisplayCustom-Pose");
+            thread.setDaemon(true);
+            thread.setPriority(Thread.NORM_PRIORITY - 1);
+            return thread;
+        });
         getServer().getScheduler().runTaskTimer(this, this::animate, 1, 1);
         getServer().getScheduler().runTaskTimer(this, this::renderDebugPanels, 10, 10);
         getServer().getScheduler().runTask(this,()->{restorePlaced();for(Player p:getServer().getOnlinePlayers())restorePlayer(p);});
         getServer().getServicesManager().register(DisplayCustomService.class,new ModelService(),this,org.bukkit.plugin.ServicePriority.Normal);
         getLogger().info(msg(null, "log.enabled", buildDescription(null), models.size(), DEFAULT_MODEL));
+    }
+
+    private void reloadPerformance() {
+        placedAnimationInterval = Math.clamp(getConfig().getInt("performance.placed-animation-interval-ticks", 1), 1, 20);
+        placedViewDistance = Math.clamp(getConfig().getInt("performance.placed-view-distance", 0), 0, 512);
+        placedPoseBudget = Math.max(0, getConfig().getInt("performance.placed-pose-parts-per-tick", 4096));
     }
 
     private String buildDescription(CommandSender sender){
@@ -267,7 +315,9 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
                     reloadConfig();
                     reloadMessages();
                     ModelLimits.reloadFrom(getConfig());
+                    reloadPerformance();
                     var errors = loadModels();
+                    poseSamplers.clear();
                     restorePlaced();for(Player player:getServer().getOnlinePlayers())restorePlayer(player);
                     tell(sender, "command.reload.ok", buildDescription(sender), models.size());
                     errors.forEach(e -> tell(sender,"log.load-failed",e.file(),messages.error(locale(sender),e.cause())));
@@ -313,7 +363,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
     }
     private static boolean canUseOthers(CommandSender sender){return sender.hasPermission("displaycustom.admin")||sender.hasPermission("displaycustom.use.others");}
     private PersistentModels.Placed record(String id,Instance i){Location l=i.origin;return new PersistentModels.Placed(id,i.model.name(),l.getWorld().getUID(),l.getX(),l.getY(),l.getZ(),l.getYaw(),l.getPitch(),i.headYaw,i.headPitch,i.animations.isEmpty()?null:i.animations.getFirst(),i.speed,i.playing);}
-    private void beginBlend(Instance i){i.blendFrom.clear();i.matrices.forEach((id,matrix)->i.blendFrom.put(id,new Matrix4f(matrix)));i.blendStart=tick;}
+    private void beginBlend(Instance i){i.blendFrom.clear();i.blendFrom.putAll(i.matrices);i.blendStart=tick;}
     private void saveState(){try{storage.save();}catch(IOException e){getLogger().severe(msg(null, "log.save", e.getMessage()));throw Messages.failure("error.persist.save");}}
     private void restorePlaced(){
         for(var saved:storage.placed.values()){
@@ -323,7 +373,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
             Location location=new Location(world,saved.x(),saved.y(),saved.z(),saved.yaw(),saved.pitch());
             if(!world.isChunkLoaded(location.getBlockX()>>4,location.getBlockZ()>>4))continue;
             try{
-                String temporary=spawnModel(model,location,saved.headYaw(),saved.headPitch());Instance i=instances.remove(temporary);instances.put(saved.id(),i);
+                String temporary=spawnModel(model,location,saved.headYaw(),saved.headPitch(),true);Instance i=instances.remove(temporary);instances.put(saved.id(),i);
                 if(saved.playing()&&saved.animation()!=null&&model.animations()!=null&&model.animations().containsKey(saved.animation())){i.animations=List.of(saved.animation());i.speed=saved.speed();i.playing=true;i.startTick=tick;}
             }catch(RuntimeException e){getLogger().warning(msg(null, "log.restore", saved.id(), messages.error(null,e)));}
         }
@@ -354,6 +404,16 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         else m.animations().forEach((name,a)->tell(sender,"info.clip",name,a.duration(),msg(sender,a.loop()?"info.loop":"info.once"),a.tags()==null?List.of():a.tags(),a.tracks().size(),a.tracks().values().stream().mapToInt(List::size).sum(),a.itemUse()==null?"":msg(sender,"info.item-rule",a.itemUse().state(),a.itemUse().items())));
         for(var part:m.parts())if(part.heldItem()!=null)tell(sender,"info.held",part.heldItem(),part.id());
         for(String state:List.of("stand","sit","walk","run","sneak","sneak_walk","climb","jump","fall","swim","fly","sleep"))tell(sender,"info.state",state,Objects.toString(PlayerAnimation.clip(m,state),msg(sender,"info.base")));
+        if(m.animations()!=null){
+            Map<String,List<String>> tagged=new TreeMap<>();
+            m.animations().forEach((name,animation)->{
+                if(animation.tags()!=null)for(String tag:animation.tags())
+                    tagged.computeIfAbsent(tag,ignored->new ArrayList<>()).add(name);
+            });
+            tagged.forEach((tag,names)->{
+                if(names.size()>1)tell(sender,"info.state-conflict",tag,String.join(", ",names),names.getFirst());
+            });
+        }
         for(var bone:groups)if("bone".equals(bone.kind())){
             long descendants=m.parts().stream().filter(p->under(groups,p.group(),bone.id())).count();
             long tracks=m.animations()==null?0:m.animations().values().stream().filter(a->a.tracks().containsKey(bone.id())).count();
@@ -365,6 +425,8 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
     }
     /** Creates the floating player-name tag above the model; height follows the animated geometry. */
     private void attachNametag(Instance i,Player player){
+        i.nametagTop = i.model.topHeight(i.matrices);
+        i.nametagLocation = null;
         if(i.nametag!=null&&i.nametag.isValid())return;
         i.nametag=i.origin.getWorld().spawn(i.origin,TextDisplay.class,d->{
             d.text(Component.text(player.getName()));
@@ -391,9 +453,10 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
             }
             i.nametagSneaking=sneaking;
         }
-        float top=i.model.topHeight(i.matrices);
-        var at=i.origin.clone().add(0,top+0.3,0);
-        if(!i.nametag.teleport(at))i.nametag.teleport(i.origin);
+        var at=i.origin.clone().add(0,i.nametagTop+0.3,0);
+        if(at.equals(i.nametagLocation))return;
+        if(i.nametag.teleport(at))i.nametagLocation=at;
+        else if(i.nametag.teleport(i.origin))i.nametagLocation=i.origin;
     }
     private void removeInstance(String id){
         Instance i=instances.remove(id);if(i==null)return;i.remove();
@@ -566,6 +629,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
     /** Restores body visibility after unbinding; keeps an existing invisibility potion effect hidden. */
     private void follow(Instance i,Player player){
         Location now=player.getLocation();
+        Location previousOrigin=i.origin;
         boolean same=i.previousLocation!=null&&now.getWorld().equals(i.previousLocation.getWorld());
         double dx=same?now.getX()-i.previousLocation.getX():0,dz=same?now.getZ()-i.previousLocation.getZ():0;
         double distance=dx*dx+dz*dz;
@@ -587,7 +651,8 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
                 i.headYaw=0;i.headPitch=0;
             }
         }
-        for(Display entity:i.entities)if(!entity.teleport(i.origin))throw Messages.failure("error.follow");
+        if(!i.origin.equals(previousOrigin))
+            for(Display entity:i.entities)if(!entity.teleport(i.origin))throw Messages.failure("error.follow");
         i.previousLocation=now;
     }
     @EventHandler public void onQuit(PlayerQuitEvent event){String id=worn.get(event.getPlayer().getUniqueId());if(id!=null)removeInstance(id);}
@@ -595,13 +660,9 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
     public void onPlayerDamage(EntityDamageEvent event){
         if(!(event.getEntity() instanceof Player player)||event.getFinalDamage()<=0)return;
         Instance instance=wornBy(player);
-        if(instance==null||instance.model.animations()==null)return;
-        for(var entry:instance.model.animations().entrySet()){
-            if(entry.getValue().isHurt()){
-                instance.hurt=new HurtPlayback(entry.getKey(),entry.getValue(),tick);
-                return;
-            }
-        }
+        if(instance==null)return;
+        String name=PlayerAnimation.clip(instance.model,"hurt");
+        if(name!=null)instance.hurt=new HurtPlayback(name,instance.model.animations().get(name),tick);
     }
 
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true)
@@ -769,7 +830,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         if (ModelLimits.exceeds(instances.size(),ModelLimits.maxInstances))
             throw Messages.failure("error.instance.limit",ModelLimits.maxInstances);
         requireEntityBudget(model.parts().size());
-        String id=spawnModel(model,origin,headYaw,headPitch);
+        String id=spawnModel(model,origin,headYaw,headPitch,true);
         if(persistent){storage.placed.put(id,record(id,instances.get(id)));saveState();}
         return id;
     }
@@ -786,13 +847,15 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         }
         beginBlend(instance);
         instance.action=null;instance.actionState=null;instance.animations=List.of(animation);
+        instance.dormantFinalTime = Double.NaN;
         instance.speed=speed;instance.playing=true;instance.startTick=tick;instance.previousSoundTime=-.000001;
         persistPlacedIfSaved(id,instance);
     }
 
     private void stopPlaced(String id,Instance instance) {
         instance.playing=false;instance.action=null;instance.actionState=null;instance.blendFrom.clear();
-        update(instance,0,false);
+        instance.dormantFinalTime = Double.NaN;
+        if (!instance.entities.isEmpty()) update(instance,0,false);
         persistPlacedIfSaved(id,instance);
     }
 
@@ -854,46 +917,57 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
     }
 
     private String spawnModel(Model model, Location origin, float headYaw,float headPitch) {
+        return spawnModel(model, origin, headYaw, headPitch, false);
+    }
+
+    private String spawnModel(Model model, Location origin, float headYaw, float headPitch, boolean canSleep) {
         String id;
         do { id = UUID.randomUUID().toString().substring(0, 8); } while (instances.containsKey(id)||storage!=null&&storage.placed.containsKey(id));
-        Instance instance = new Instance(model);
+        Instance instance = new Instance(model, poseSamplers.computeIfAbsent(model, Model.PoseSampler::new));
         instance.startTick = tick; instance.origin=origin.clone();instance.headYaw=headYaw;instance.headPitch=headPitch;
         try {
-            for (var part : model.parts()) {
-                Display entity;
-                if (part.entityType().equals("block")) {
-                    entity = origin.getWorld().spawn(origin, BlockDisplay.class, d -> {
-                        d.setBlock(Objects.requireNonNull(Material.matchMaterial(part.material())).createBlockData());
-                        configureDisplay(d, part);
-                    });
-                } else if(part.entityType().equals("item")) {
-                    ItemStack item = customItem(part);
-                    entity = origin.getWorld().spawn(origin, ItemDisplay.class, d -> {
-                        d.setItemDisplayTransform(part.heldItem()==null?ItemDisplay.ItemDisplayTransform.NONE:HeldItemVisuals.context(part.heldItem().equals("left")));
-                        d.setItemStack(part.heldItem()==null?item:new ItemStack(Material.AIR));
-                        configureDisplay(d, part);
-                    });
-                } else {
-                    entity = origin.getWorld().spawn(origin, TextDisplay.class, d -> {
-                        TextDisplays.configure(d,part);
-                        configureDisplay(d, part);
-                    });
-                }
-                instance.entities.add(entity);
+            if (!canSleep || placedViewDistance == 0 || hasViewer(origin, placedViewDistance)) {
+                createDisplays(instance);
+                update(instance,0,false);
             }
-            update(instance,0,false);
             instances.put(id, instance);
         } catch (RuntimeException e) { instance.remove(); throw e; }
         return id;
     }
-    private void configureDisplay(Display display, Model.Part part) {
+
+    private void createDisplays(Instance instance) {
+        Location origin = instance.origin;
+        for (var part : instance.model.parts()) {
+            Display entity;
+            if (part.entityType().equals("block")) {
+                entity = origin.getWorld().spawn(origin, BlockDisplay.class, d -> {
+                    d.setBlock(Objects.requireNonNull(Material.matchMaterial(part.material())).createBlockData());
+                    configureDisplay(d);
+                });
+            } else if (part.entityType().equals("item")) {
+                ItemStack item = customItem(part);
+                entity = origin.getWorld().spawn(origin, ItemDisplay.class, d -> {
+                    d.setItemDisplayTransform(part.heldItem()==null?ItemDisplay.ItemDisplayTransform.NONE:HeldItemVisuals.context(part.heldItem().equals("left")));
+                    d.setItemStack(part.heldItem()==null?item:new ItemStack(Material.AIR));
+                    configureDisplay(d);
+                });
+            } else {
+                entity = origin.getWorld().spawn(origin, TextDisplay.class, this::configureDisplay);
+            }
+            instance.entities.add(entity);
+        }
+    }
+    private void configureDisplay(Display display) {
         display.setPersistent(false); display.setInvulnerable(true);
-        display.setTransformationMatrix(Model.matrix(part, 0, false));
         display.setInterpolationDuration(1); display.setViewRange(1);
         display.setTeleportDuration(1);
     }
     private void animate() {
         tick++;
+        collectPoseBatch();
+        List<PoseJob> jobs = poseBatch == null ? new ArrayList<>() : null;
+        // Wake whole models, spreading simultaneous arrivals across ticks.
+        int visibilityBudget = Model.MAX_PARTS;
         for(var entry:new ArrayList<>(instances.entrySet())) {
             Instance i = entry.getValue();
             if(tick>=i.removeAt){removeInstance(entry.getKey());continue;}
@@ -901,7 +975,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
             if(i.owner!=null){
                 Player player=getServer().getPlayer(i.owner);
                 if(player==null||!player.isOnline()||player.isDead()||player.getGameMode()==GameMode.SPECTATOR){removeInstance(entry.getKey());continue;}
-                if(i.entities.stream().anyMatch(e->!e.isValid())){
+                if(!validDisplays(i)){
                     // Displays can unload during a world change. Recreate without altering visibility ownership.
                     var origin=SpawnPlacement.at(player.getLocation(),player.getBodyYaw());
                     String replacement=spawnModel(i.model,origin,PlayerAnimation.relativeYaw(player.getYaw(),origin.getYaw()),player.getPitch());
@@ -916,10 +990,18 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
                 syncHeldItems(i,player);
                 selfBodyVisibility.update(player,i.showModelToOwner||i.wasInvisible||player.hasPotionEffect(PotionEffectType.INVISIBILITY));
                 i.equipment.hide(player,getServer().getOnlinePlayers(),tick%10==0);
-            }else if(i.entities.stream().anyMatch(e -> !e.isValid())){removeInstance(entry.getKey());continue;}
+            }else{
+                if (visibilityBudget > 0 && i.removeAt == Long.MAX_VALUE
+                    && (placedViewDistance > 0 || i.entities.isEmpty())
+                    && Math.floorMod(tick + System.identityHashCode(i), 5) == 0) {
+                    if (updatePlacedVisibility(i)) visibilityBudget -= i.model.parts().size();
+                }
+                if (!i.entities.isEmpty() && !validDisplays(i)) { removeInstance(entry.getKey()); continue; }
+            }
+            boolean rendered = !i.entities.isEmpty();
             if("manual".equals(i.actionState)&&i.action!=null){
                 double elapsed=(tick-i.actionStart)/20.0*i.actionSpeed;
-                for(var trigger:i.model.soundsBetween(List.of(i.actionName),i.actionPreviousSoundTime,elapsed)){
+                for(var trigger:rendered ? i.model.soundsBetween(List.of(i.actionName),i.actionPreviousSoundTime,elapsed) : List.<Model.Trigger>of()){
                     var event=trigger.event();
                     i.origin.getWorld().playSound(i.origin,event.sound(),SoundCategory.RECORDS,event.volume(),event.pitch());
                 }
@@ -935,90 +1017,282 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
                 }
                 if(elapsed>=i.hurt.clip().duration())i.hurt=null;
             }
-            if (i.playing||i.action!=null||i.hurt!=null||!i.blendFrom.isEmpty()&&tick-i.blendStart<4) {
-                double seconds=(tick-i.startTick)/20.0*i.speed;
-                var baseSounds=i.playing&&(i.action==null||i.action.runsInParallel())
+            boolean animated = i.playing || i.action != null || i.hurt != null || !i.blendFrom.isEmpty();
+            double seconds = animated ? (tick - i.startTick) / 20.0 * i.speed : 0;
+            if (animated) {
+                var baseSounds=rendered&&i.playing&&(i.action==null||i.action.runsInParallel())
                     ?i.model.soundsBetween(i.animations,i.previousSoundTime,seconds):List.<Model.Trigger>of();
                 for(var trigger:baseSounds){
                     var event=trigger.event();
                     i.origin.getWorld().playSound(i.origin,event.sound(),SoundCategory.RECORDS,event.volume(),event.pitch());
                 }
                 i.previousSoundTime=seconds;
-                update(i,seconds,true);
-                if(i.owner==null&&!i.animations.isEmpty()){
-                    boolean finished=true;for(String name:i.animations){var clip=i.model.animations().get(name);if(clip.loop()||seconds<clip.duration())finished=false;}
-                    if(finished)i.playing=false;
-                }
-            }else if(i.owner!=null)update(i,0,false);
+            }
+            boolean settling = i.secondaryMotion != null && i.secondaryMotion.moving();
+            if (rendered && (animated || i.owner != null || settling)) {
+                boolean finishedBase = !animated && i.owner == null && !Double.isNaN(i.dormantFinalTime);
+                updatePose(i, finishedBase ? i.dormantFinalTime : seconds, animated || finishedBase, jobs);
+            }
+            else if (!rendered && i.playing && finished(i, seconds)) {
+                i.dormantFinalTime = seconds;
+                i.playing = false;
+            }
+            if (i.owner != null) updateNametag(i);
             }catch(RuntimeException error){
                 String id=i.owner==null?entry.getKey():worn.getOrDefault(i.owner,entry.getKey());removeInstance(id);getLogger().warning(msg(null, "log.instance-cleanup", id, messages.error(null,error)));
             }
         }
+        if (jobs != null && !jobs.isEmpty()) submitPoseBatch(jobs);
         if(debugEnabled)for(var entry:debugPanels.entrySet()){
             Player player=getServer().getPlayer(entry.getKey());
             if(player!=null&&player.isOnline())updateDebugText(player,entry.getValue());
         }
     }
-    private void update(Instance i, double seconds, boolean animated) {
-        var base=animated?i.animations:List.<String>of();
-        var active=base.isEmpty()?null:i.model.animations().get(base.getFirst());
+
+    private void submitPoseBatch(List<PoseJob> candidates) {
+        List<PoseJob> selected = candidates;
+        if (placedPoseBudget > 0) {
+            selected = new ArrayList<>(candidates.size());
+            var placed = new ArrayList<PoseJob>();
+            for (PoseJob job : candidates) {
+                Instance i = job.instance;
+                if (i.owner != null || i.removeAt != Long.MAX_VALUE) selected.add(job);
+                else placed.add(job);
+            }
+            // Oldest request first so busy scenes give every placed model a turn.
+            placed.sort(Comparator.comparingLong(job -> job.instance.lastPoseRequest));
+            int remaining = placedPoseBudget;
+            for (PoseJob job : placed) {
+                if (remaining <= 0) break;
+                selected.add(job);
+                remaining -= job.instance.model.parts().size();
+            }
+        }
+        for (PoseJob request : selected) request.instance.lastPoseRequest = tick;
+        List<PoseJob> batch = selected;
+        poseBatch = poseWorker.submit(() -> samplePoseBatch(batch));
+    }
+
+    private boolean hasViewer(Location origin, int distance) {
+        double rangeSquared = (double) distance * distance;
+        for (Player player : getServer().getOnlinePlayers()) {
+            if (player.getWorld().equals(origin.getWorld()) && player.getLocation().distanceSquared(origin) <= rangeSquared) return true;
+        }
+        return false;
+    }
+
+    private boolean updatePlacedVisibility(Instance i) {
+        if (i.entities.isEmpty()) {
+            if (placedViewDistance > 0 && !hasViewer(i.origin, placedViewDistance)) return false;
+            if (!i.origin.getWorld().isChunkLoaded(i.origin.getBlockX() >> 4, i.origin.getBlockZ() >> 4)) return false;
+            // After a dormant interval, render at the current time or retain a completed one-shot pose.
+            double elapsed = (tick - i.startTick) / 20.0 * i.speed;
+            boolean animated = i.playing || i.action != null;
+            boolean completed = !Double.isNaN(i.dormantFinalTime);
+            createDisplays(i);
+            update(i, animated ? elapsed : completed ? i.dormantFinalTime : 0, animated || completed);
+            return true;
+        }
+        if (hasViewer(i.origin, placedViewDistance + 16)) return false;
+        i.remove();
+        i.entities.clear();
+        i.matrices.clear();
+        i.blendFrom.clear();
+        Arrays.fill(i.sentMatrices, null);
+        Arrays.fill(i.motionValues, null);
+        Arrays.fill(i.textValues, null);
+        Arrays.fill(i.snap, false);
+        i.poseRevision++;
+        i.displayedPose = null;
+        i.readyPose = null;
+        i.secondaryMotion = null;
+        return true;
+    }
+
+    private boolean validDisplays(Instance instance) {
+        int size = instance.entities.size();
+        if (!instance.entities.getFirst().isValid()) return false;
+        // Check a different slice each tick, keeping full-model scans out of the hot path.
+        int slice = Math.floorMod(tick + System.identityHashCode(instance), 20);
+        for (int index = 1 + (size - 1) * slice / 20; index < 1 + (size - 1) * (slice + 1) / 20; index++) {
+            if (!instance.entities.get(index).isValid()) return false;
+        }
+        return true;
+    }
+
+    private void collectPoseBatch() {
+        if (poseBatch == null || !poseBatch.isDone()) return;
+        try {
+            for (SampledPose pose : poseBatch.get()) {
+                Instance instance = pose.job.instance;
+                if (instance.poseRevision == pose.job.timeline.revision) instance.readyPose = pose;
+            }
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException error) {
+            getLogger().log(java.util.logging.Level.WARNING, "Display Custom pose worker failed", error.getCause());
+        } finally {
+            poseBatch = null;
+        }
+    }
+
+    private static List<SampledPose> samplePoseBatch(List<PoseJob> jobs) {
+        var poses = new IdentityHashMap<Model.PoseSampler, Map<Model.PoseInput, Model.PartPose[]>>();
+        var results = new ArrayList<SampledPose>(jobs.size());
+        for (PoseJob job : jobs) {
+            if (Thread.currentThread().isInterrupted()) break;
+            try {
+                if (job.body != null) {
+                    var pose = job.sampler.sample(job.input, job.body, job.previousMotion);
+                    results.add(new SampledPose(job, pose.parts(), pose.state(), null));
+                } else {
+                    var shared = poses.computeIfAbsent(job.sampler, ignored -> new HashMap<>());
+                    var parts = shared.computeIfAbsent(job.input, job.sampler::sample);
+                    results.add(new SampledPose(job, parts, null, null));
+                }
+            } catch (RuntimeException error) {
+                results.add(new SampledPose(job, null, null, error));
+            }
+        }
+        return results;
+    }
+
+    private PoseJob poseJob(Instance i, double seconds, boolean animated) {
+        var base = animated ? i.animations : List.<String>of();
         double actionTime=i.chargeSample!=null&&"charge".equals(i.actionState)
             ?i.chargeSample:(tick-i.actionStart)/20.0*i.actionSpeed;
         if("use".equals(i.actionState)&&i.action!=null&&i.action.loop())actionTime=Math.min(actionTime,Math.nextDown((double)i.action.duration()));
         var action=Model.Layer.of(i.action,actionTime);
         var hurt=i.hurt==null?null:new Model.Layer(i.hurt.clip(),(tick-i.hurt.start())/20.0);
+        var timeline = new PoseTimeline(i.poseRevision, i.startTick, i.actionStart, i.action, i.hurt, base);
+        var origin = i.origin;
+        var body = i.sampler.hasPhysics ? new SecondaryMotion.Body(tick, origin.getWorld().getUID(), origin.getX(),
+            origin.getY(), origin.getZ(), origin.getYaw(), "sleep".equals(i.state)) : null;
+        return new PoseJob(i, i.sampler, timeline, i.sampler.input(base, seconds, i.headYaw, i.headPitch, action, hurt),
+            body, i.secondaryMotion);
+    }
+
+    private void updatePose(Instance i, double seconds, boolean animated, List<PoseJob> jobs) {
+        PoseJob next = poseJob(i, seconds, animated);
+        SampledPose ready = i.readyPose;
+        i.readyPose = null;
+        if (ready != null && ready.job.timeline.equals(next.timeline)
+            && (next.body == null || !next.body.discontinuousFrom(ready.job.body))) {
+            if (ready.failure != null) throw ready.failure;
+            applyPose(i, ready);
+            if (i.owner == null && i.playing && finished(i, ready.job.input.seconds())) {
+                i.dormantFinalTime = ready.job.input.seconds();
+                i.playing = false;
+                if (i.action == null && i.hurt == null && i.blendFrom.isEmpty()) return;
+            }
+            if (next.body != null) next = poseJob(i, seconds, animated);
+        }
+        boolean same = i.displayedPose != null && i.displayedPose.job.input.equals(next.input);
+        if (same && (i.heldDirty || !i.blendFrom.isEmpty())) applyPose(i, i.displayedPose);
+        boolean needsPhysics = next.body != null && (i.secondaryMotion == null || i.secondaryMotion.moving()
+            || !next.body.samePlacement(i.secondaryMotion.body()));
+        if (jobs == null || same && !needsPhysics) return;
+        // Rate-limit placed models only; always queue a changed timeline and the final pose.
+        if (i.owner == null && i.displayedPose != null && i.displayedPose.job.timeline.equals(next.timeline)
+            && tick - i.lastPoseRequest < placedAnimationInterval && !finished(i, seconds)) return;
+        jobs.add(next);
+    }
+
+    private static boolean finished(Instance instance, double seconds) {
+        if (instance.animations.isEmpty()) return false;
+        for (String name : instance.animations) {
+            var clip = instance.model.animations().get(name);
+            if (clip.loop() || seconds < clip.duration()) return false;
+        }
+        return true;
+    }
+
+    private void update(Instance i, double seconds, boolean animated) {
+        i.poseRevision++;
+        i.readyPose = null;
+        i.secondaryMotion = null;
+        PoseJob job = poseJob(i, seconds, animated);
+        applyPose(i, new SampledPose(job, job.sampler.sample(job.input), null, null));
+        if (i.owner != null) updateNametag(i);
+    }
+
+    private void applyPose(Instance i, SampledPose pose) {
+        boolean blending = !i.blendFrom.isEmpty() && tick - i.blendStart < 3;
         for (int n = 0; n < i.entities.size(); n++) {
             var entity = i.entities.get(n);
             var part = i.model.parts().get(n);
-            var state=i.model.motion(part,active,seconds,true,action,hurt);
-            var previous=i.motionValues.get(part.id());
-            entity.setInterpolationDuration(state.snapFrom(previous)?0:1);
-            i.motionValues.put(part.id(),state);
-            var matrix=i.model.matrix(part,base,seconds,true,i.headYaw,i.headPitch,action,hurt);
-            Matrix4f from=i.blendFrom.get(part.id());
-            if(from!=null&&tick-i.blendStart<4&&!state.snapFrom(previous)&&!i.model.affectedBy(part,i.action)
-                &&(hurt==null||!i.model.affectedBy(part,hurt.clip())))
-                matrix=PoseBlend.blend(from,matrix,(tick-i.blendStart+1)/4f);
-            boolean emptyHand=part.heldItem()!=null&&((ItemDisplay)entity).getItemStack().getType().isAir();
-            if(state.visible()&&!emptyHand)i.matrices.put(part.id(),new Matrix4f(matrix));else i.matrices.remove(part.id());
-            if(!state.visible())matrix.scale(0);
-            else if(!emptyHand&&part.heldItem()!=null&&part.heldItem().equals(i.activeItemSide)){
-                ItemStack stack=((ItemDisplay)entity).getItemStack();
-                if(!stack.isDataOverridden(DataComponentTypes.ITEM_MODEL))
-                    HeldItemVisuals.applyUsePose(matrix,stack.getType(),part.heldItem().equals("left"));
+            var value = pose.parts[n];
+            var state = value.motion();
+            boolean snap = state.snapFrom(i.motionValues[n]);
+            i.motionValues[n] = state;
+            Matrix4f matrix = value.matrix();
+            if (blending && !snap && !value.overlaid()) {
+                Matrix4f from = i.blendFrom.get(part.id());
+                if (from != null) matrix = PoseBlend.blend(from, matrix, (tick - i.blendStart + 1) / 4f);
             }
-            entity.setTransformationMatrix(matrix);
-            if(entity instanceof TextDisplay text){
-                var value=i.model.layeredText(part,active,seconds,action,hurt);
-                if(!value.equals(i.textValues.get(part.id()))){TextDisplays.configure(text,value);i.textValues.put(part.id(),value);}
+            ItemStack held = part.heldItem() == null ? null : ((ItemDisplay)entity).getItemStack();
+            if (state.visible() && (held == null || !held.getType().isAir())) i.matrices.put(part.id(), matrix);
+            else i.matrices.remove(part.id());
+            if (!state.visible()) {
+                matrix = HIDDEN_PART;
+            } else if (held != null && !held.getType().isAir() && part.heldItem().equals(i.activeItemSide)
+                    && !held.isDataOverridden(DataComponentTypes.ITEM_MODEL)) {
+                matrix = new Matrix4f(matrix);
+                HeldItemVisuals.applyUsePose(matrix, held.getType(), part.heldItem().equals("left"));
             }
-            entity.setInterpolationDelay(0);
+            if (!matrix.equals(i.sentMatrices[n])) {
+                if (snap != i.snap[n]) {
+                    entity.setInterpolationDuration(snap ? 0 : 1);
+                    i.snap[n] = snap;
+                }
+                entity.setTransformationMatrix(matrix);
+                entity.setInterpolationDelay(0);
+            }
+            i.sentMatrices[n] = matrix;
+            if (entity instanceof TextDisplay text && !value.text().equals(i.textValues[n])) {
+                TextDisplays.configure(text, value.text());
+                i.textValues[n] = value.text();
+            }
         }
-        if(i.owner!=null)updateNametag(i);
+        if (!blending) i.blendFrom.clear();
+        if (i.owner != null) i.nametagTop = i.model.topHeight(i.matrices);
+        i.displayedPose = pose;
+        i.secondaryMotion = pose.motion;
+        i.heldDirty = false;
     }
     private void syncHeldItems(Instance instance,Player player){
         boolean leftMain=player.getMainHand()==MainHand.LEFT;
-        instance.activeItemSide=player.hasActiveItem()
+        String activeSide=player.hasActiveItem()
             ? ((player.getActiveItemHand()==EquipmentSlot.HAND)==leftMain?"left":"right") : null;
-        for(int index=0;index<instance.model.parts().size();index++){
+        if (!Objects.equals(activeSide, instance.activeItemSide)) instance.heldDirty = true;
+        instance.activeItemSide = activeSide;
+        for(int index : instance.sampler.heldSlots){
             var part=instance.model.parts().get(index);
             if(part.heldItem()==null)continue;
             boolean main=part.heldItem().equals("left")==leftMain;
             ItemStack stack=player.getInventory().getItem(main?EquipmentSlot.HAND:EquipmentSlot.OFF_HAND);
             ItemDisplay display=(ItemDisplay)instance.entities.get(index);
-            if(!display.getItemStack().equals(stack))display.setItemStack(stack.clone());
+            if(!display.getItemStack().equals(stack)){
+                display.setItemStack(stack.clone());
+                instance.heldDirty = true;
+            }
         }
     }
     @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
     public void onChunkUnload(ChunkUnloadEvent event) {
         for(var entry:new ArrayList<>(instances.entrySet())) {
             Instance i = entry.getValue();if(i.owner!=null)continue;
-            if (i.entities.stream().anyMatch(e -> e.getWorld().equals(event.getWorld()) && e.getLocation().getBlockX() >> 4 == event.getChunk().getX() && e.getLocation().getBlockZ() >> 4 == event.getChunk().getZ())) {
+            if (i.origin.getWorld().equals(event.getWorld()) && (i.origin.getBlockX() >> 4) == event.getChunk().getX()
+                    && (i.origin.getBlockZ() >> 4) == event.getChunk().getZ()) {
                 removeInstance(entry.getKey());
             }
         }
     }
     @Override public void onDisable() {
+        if (poseBatch != null) poseBatch.cancel(true);
+        if (poseWorker != null) poseWorker.shutdownNow();
+        poseBatch = null;
+        poseSamplers.clear();
         getServer().getServicesManager().unregisterAll(this);
         new ArrayList<>(instances.keySet()).forEach(this::removeInstance);
         debugEnabled=false;debugPanels.values().forEach(DebugPanel::remove);debugPanels.clear();
