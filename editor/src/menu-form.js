@@ -120,7 +120,7 @@ export function setupMenuForm(json, error) {
   return {
     open(model){
       nodes=[...(model.groups??[]),...model.parts];
-      clips=Object.entries(model.animations??{}).map(([id,c])=>({id,comment:c.comment}));
+      clips=Object.entries({...model.animations,...model.animationGroups}).map(([id,c])=>({id,comment:c.comment}));
       draft=structuredClone(model.actionMenu??null);advanced=false;render();
     },
     read:()=>advanced?JSON.parse(json.value.trim()||'null'):draft

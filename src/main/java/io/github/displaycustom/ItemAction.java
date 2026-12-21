@@ -17,17 +17,24 @@ final class ItemAction {
 
     record Match(String name,int rank) {}
 
+    static int rank(String selector, String material, String customId) {
+        if ("AIR".equals(material)) return 0;
+        if (selector.equals(customId)) return 4;
+        if ("*".equals(selector)) return 1;
+        if (selector.startsWith("#")) return selector.substring(1).equals(family(material)) ? 2 : 0;
+        return selector.startsWith("minecraft:") && selector.length() == 10 + material.length()
+            && selector.regionMatches(true, 10, material, 0, material.length()) ? 3 : 0;
+    }
+
     static Match bestMatch(Model model,String state,String material,String customId){
         if(model.animations()==null||"AIR".equals(material))return null;
-        String family="#"+family(material);
-        String vanilla="minecraft:"+material.toLowerCase(java.util.Locale.ROOT);
         int best=0;
         String chosen=null;
         for(var entry:model.animations().entrySet()){
             var rule=entry.getValue().itemUse();
             if(rule==null||!rule.state().equals(state))continue;
             for(String selector:rule.items()){
-                int rank=selector.equals(customId)?4:selector.equals(vanilla)?3:selector.equals(family)?2:selector.equals("*")?1:0;
+                int rank=rank(selector,material,customId);
                 if(rank>best){best=rank;chosen=entry.getKey();}
             }
         }

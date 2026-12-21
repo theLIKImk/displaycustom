@@ -14,7 +14,7 @@ import {hierarchyNodes} from './hierarchy.js';
 import {bindHierarchyDrag} from './hierarchy-drag.js';
 import {editPose,setCoordinate,resizeClip,applyCubeColor,translateSelection,scaleSelection,rotateSelection,selectIds} from './editing.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {MATERIALS,validateModel,pose,displayType,MAX_PARTS,GROUP_PHYSICS_FIELDS} from './model.js';
+import {MATERIALS,validateModel,pose,displayType,MAX_PARTS,GROUP_PHYSICS_FIELDS,BLOCK_TRANSFORM_LIMIT} from './model.js';
 import {NAMED_COLORS,colorKey,keyColor} from './palette.js';
 import {resourceTestKit} from './resource-pack.js';
 import {trs,samplePart,putFrame,newClip,clipTime} from './animation.js';
@@ -131,6 +131,65 @@ actionMenuButton.type = 'button';
 actionMenuButton.textContent = '动作菜单';
 actionMenuButton.setAttribute('aria-haspopup', 'dialog');
 $('model-name').after(actionMenuButton);
+const blockSettingsButton = document.createElement('button');
+blockSettingsButton.type = 'button';
+blockSettingsButton.textContent = '自定义方块';
+blockSettingsButton.setAttribute('aria-haspopup', 'dialog');
+actionMenuButton.after(blockSettingsButton);
+const blockSettings = document.createElement('dialog');
+blockSettings.id = 'block-settings-dialog';
+blockSettings.setAttribute('aria-labelledby', 'block-settings-title');
+blockSettings.innerHTML = `
+  <div class="trigger-dialog-header">
+    <h2 id="block-settings-title">自定义方块</h2>
+    <form method="dialog"><button>取消</button></form>
+  </div>
+  <label><input id="custom-block-enabled" type="checkbox"> 可以作为方块放置</label>
+  <fieldset id="custom-block-options">
+    <label><input id="custom-block-collision" type="checkbox"> 放置屏障碰撞</label>
+    <label>挖掘时间（tick）<input id="custom-block-mining" type="number" min="0" max="12000" step="1"></label>
+    <label>爆炸抗性<input id="custom-block-resistance" type="number" min="0" step="any"></label>
+    <label>物品材质<input id="custom-block-carrier" spellcheck="false" placeholder="PAPER"></label>
+    <label>物品模型<input id="custom-block-icon" spellcheck="false" placeholder="display_custom:block_items/default"></label>
+    <label>右键动画<select id="custom-block-animation"></select></label>
+  </fieldset>
+  <p id="custom-block-error" role="alert" hidden></p>
+  <button id="custom-block-save" type="button">应用</button>`;
+document.body.append(blockSettings);
+$('custom-block-enabled').onchange = () => { $('custom-block-options').disabled = !$('custom-block-enabled').checked; };
+blockSettingsButton.onclick = () => {
+  const value = model.block;
+  $('custom-block-enabled').checked = !!value;
+  $('custom-block-options').disabled = !value;
+  $('custom-block-collision').checked = value?.collision ?? true;
+  $('custom-block-mining').value = value?.breakTicks ?? 20;
+  $('custom-block-resistance').value = value?.blastResistance ?? 6;
+  $('custom-block-carrier').value = value?.itemMaterial ?? 'PAPER';
+  $('custom-block-icon').value = value?.itemModel ?? '';
+  const select = $('custom-block-animation');
+  select.replaceChildren(new Option('无', ''), ...Object.keys({...model.animations,...model.animationGroups}).map(name => new Option(name, name)));
+  select.value = value?.interactAnimation ?? '';
+  $('custom-block-error').hidden = true;
+  blockSettings.showModal();
+};
+$('custom-block-save').onclick = () => {
+  if (edit(() => {
+    if (!$('custom-block-enabled').checked) { delete model.block; return; }
+    const itemModel = $('custom-block-icon').value.trim();
+    const interactAnimation = $('custom-block-animation').value;
+    model.block = {
+      collision: $('custom-block-collision').checked,
+      breakTicks: $('custom-block-mining').valueAsNumber,
+      blastResistance: $('custom-block-resistance').valueAsNumber,
+      itemMaterial: $('custom-block-carrier').value.trim().toUpperCase() || 'PAPER',
+      ...(itemModel ? {itemModel} : {}),
+      ...(interactAnimation ? {interactAnimation} : {}),
+    };
+  }, false, error => {
+    $('custom-block-error').textContent = error.message;
+    $('custom-block-error').hidden = false;
+  })) blockSettings.close();
+};
 const actionMenuDialog = document.createElement('dialog');
 actionMenuDialog.id = 'action-menu-dialog';
 actionMenuDialog.setAttribute('aria-labelledby', 'action-menu-title');
@@ -160,6 +219,48 @@ $('action-menu-save').onclick = () => {
     if (menu === null) delete model.actionMenu;
     else model.actionMenu = menu;
   }, false, showError)) actionMenuDialog.close();
+};
+const appearanceButton = document.createElement('button');
+appearanceButton.type = 'button';
+appearanceButton.textContent = '装备外观与动画组';
+appearanceButton.setAttribute('aria-haspopup', 'dialog');
+blockSettingsButton.after(appearanceButton);
+const appearanceDialog = document.createElement('dialog');
+appearanceDialog.id = 'appearance-dialog';
+appearanceDialog.setAttribute('aria-labelledby', 'appearance-title');
+appearanceDialog.innerHTML = `
+  <div class="trigger-dialog-header">
+    <h2 id="appearance-title">装备外观与动画组</h2>
+    <form method="dialog"><button>取消</button></form>
+  </div>
+  <label>装备外观 JSON
+    <textarea id="equipment-appearance-json" rows="8" spellcheck="false" placeholder='[{"slot":"chest","items":["minecraft:elytra"],"show":["jetpack"]}]'></textarea>
+  </label>
+  <label>动画组 JSON
+    <textarea id="animation-groups-json" rows="8" spellcheck="false" placeholder='{"attack":{"trigger":"atk1","mode":"sequence","animations":["atk1","atk2","atk3"]}}'></textarea>
+  </label>
+  <p id="appearance-error" role="alert" hidden></p>
+  <button id="appearance-save" type="button">应用</button>`;
+document.body.append(appearanceDialog);
+const appearanceFields = {equipmentAppearance:'equipment-appearance-json',animationGroups:'animation-groups-json'};
+appearanceButton.onclick = () => {
+  for (const [field, id] of Object.entries(appearanceFields))
+    $(id).value = model[field] == null ? '' : JSON.stringify(model[field], null, 2);
+  $('appearance-error').hidden = true;
+  appearanceDialog.showModal();
+};
+$('appearance-save').onclick = () => {
+  if (edit(() => {
+    for (const [field, id] of Object.entries(appearanceFields)) {
+      const input = $(id).value.trim();
+      const value = input ? JSON.parse(input) : null;
+      if (value == null) delete model[field];
+      else model[field] = value;
+    }
+  }, false, error => {
+    $('appearance-error').textContent = error.message;
+    $('appearance-error').hidden = false;
+  })) appearanceDialog.close();
 };
 const visualColor=partColor;
 function toast(text,error=false){$('toast').textContent=text;$('toast').className='visible'+(error?' error':'');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').className='',4500);}
@@ -378,6 +479,8 @@ function renderUI(){
   $('schema-version').textContent='JSON v'+model.version;
   renderModelInfo();
   actionMenuButton.disabled = playing;
+  blockSettingsButton.disabled = playing;
+  appearanceButton.disabled = playing;
   creeperPreset.disabled = playing;
   $('model-name').value=model.name;$('part-count').textContent=model.parts.length+' 个部件';$('spawn-command').textContent='/dc spawn '+model.name;
   $('undo').disabled=!history.length||playing;$('redo').disabled=!future.length||playing;
@@ -408,6 +511,11 @@ function renderUI(){
   $('resource-note').textContent='支持方块、原版物品、资源模型和纯文字。公共颜色模型需客户端启用颜色包。';
   for(const key of ['position','rotation','scale','swing']){
     (key==='swing'?(p[key]??[0,0,0]):v[key]).forEach((n,i)=>{$(`${key}-${i}`).value=+n.toFixed(4);$(`${key}-${i}`).disabled=playing||((editMode==='keyframe'||isGroup())&&key==='swing');});
+  }
+  for (let axis = 0; axis < 3; axis++) {
+    $(`position-${axis}`).min = model.block ? -BLOCK_TRANSFORM_LIMIT : -32;
+    $(`position-${axis}`).max = model.block ? BLOCK_TRANSFORM_LIMIT : 32;
+    $(`scale-${axis}`).max = model.block ? BLOCK_TRANSFORM_LIMIT : 16;
   }
   for(const id of ['part-id','part-type','material','item-material','text-content','phase','restore-block','load-model-pack','import-image','library-color','item-model','use-block','load-pelican-bicycle','load-testdoll','load-whale-girl'])$(id).disabled=playing;
   if(p.heldItem)for(const id of ['item-material','item-model','import-image','library-color','use-block','restore-block'])$(id).disabled=true;

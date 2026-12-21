@@ -35,5 +35,19 @@ public final class PlayerAnimation {
         }
         return null;
     }
+
+    static boolean isMovingHorizontally(double dx, double dz) {
+        double distanceSquared = dx * dx + dz * dz;
+        return distanceSquared > .000025 && distanceSquared < 16;
+    }
+
+    static float bodyYaw(String state, float vanillaYaw, float viewYaw, double dx, double dz) {
+        boolean walking = "walk".equals(state) || "run".equals(state) || "sneak_walk".equals(state);
+        if (!walking || !isMovingHorizontally(dx, dz)) return vanillaYaw;
+        float travelYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        // Movement in the rear half-plane is a backstep, including diagonal backsteps.
+        return Math.abs(relativeYaw(travelYaw, viewYaw)) > 90 ? viewYaw : travelYaw;
+    }
+
     public static float relativeYaw(float head,float body){float diff=(head-body)%360;return diff>=180?diff-360:diff< -180?diff+360:diff;}
 }

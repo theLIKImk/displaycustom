@@ -1,7 +1,11 @@
 package io.github.displaycustom.api;
 
+import java.util.List;
 import java.util.Set;
+import java.util.Optional;
 import org.bukkit.Location;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 
 /**
  * Public service registered with Bukkit's ServicesManager by DisplayCustom.
@@ -10,6 +14,31 @@ import org.bukkit.Location;
 public interface DisplayCustomService {
     /** Returns a snapshot of loaded model IDs. */
     Set<String> modelIds();
+
+    Set<String> blockModelIds();
+
+    /** Returns the model bound to this player, including a saved binding awaiting its display. */
+    Optional<String> playerModel(Player player);
+
+    void bindPlayer(Player player, String modelId);
+
+    boolean unbindPlayer(Player player);
+
+    /** Places at the block containing location and uses its supplied yaw and pitch. */
+    CustomBlock setBlock(String modelId, Location location);
+
+    Optional<CustomBlock> blockAt(Location location);
+
+    Optional<CustomBlock> block(String instanceId);
+
+    /** Snapshot of placed blocks, including those in unloaded chunks. */
+    List<CustomBlock> placedBlocks();
+
+    ItemStack blockItem(String modelId, int amount, String components);
+
+    void playBlock(String instanceId, String animationName, double speed);
+
+    boolean removeBlock(String instanceId);
 
     /** Returns a snapshot of animation names for a loaded model. */
     Set<String> animationNames(String modelId);

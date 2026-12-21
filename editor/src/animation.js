@@ -9,12 +9,12 @@ export function countLimitedAnimations(animations){
   return clips.length-Number(clips.some(isHurt));
 }
 const ITEM_FAMILIES=new Set('sword spear axe trident mace shield pickaxe fishing_rod bow elytra crossbow other'.split(' '));
-const itemSelector=id=>typeof id==='string'&&(id==='*'||/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(id)||id.startsWith('#')&&ITEM_FAMILIES.has(id.slice(1)));
+export const itemSelector=id=>typeof id==='string'&&(id==='*'||/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(id)||id.startsWith('#')&&ITEM_FAMILIES.has(id.slice(1)));
 export function vector(v,min,max,label){
   if(!Array.isArray(v)||v.length!==3||v.some(n=>typeof n!=='number'||!Number.isFinite(n)||n<min||n>max))throw Error(`${label} 需为三个 ${min} 至 ${max} 的有限数字`);
   return [...v];
 }
-export function validateAnimations(input,parts){
+export function validateAnimations(input,parts,{positionLimit=32,scaleLimit=16}={}){
   if(input==null)return undefined;
   if(typeof input!=='object'||Array.isArray(input)||countLimitedAnimations(input)>32)throw Error('最多 32 段动画，首段受伤动画不占额度');
   const ids=new Set(parts.map(p=>p.id)),out={},itemRules=new Set();let count=0;
@@ -36,7 +36,7 @@ export function validateAnimations(input,parts){
         if(f.visible!=null&&typeof f.visible!=='boolean')throw Error('关键帧显示状态需为布尔值');
         if(f.interpolation!=null&&!['linear','step'].includes(f.interpolation))throw Error('帧过渡需为 linear 或 step');
         const style=validateTextStyle(f.textStyle);
-        return {...(f.visible!=null?{visible:f.visible}:{}),...(f.interpolation?{interpolation:f.interpolation}:{}),...(f.text!=null?{text:f.text}:{}),...(style?{textStyle:style}:{}),time:f.time,position:vector(f.position,-32,32,'关键帧位置'),rotation:vector(f.rotation,-360,360,'关键帧旋转'),scale:vector(f.scale,.01,16,'关键帧尺寸')};
+        return {...(f.visible!=null?{visible:f.visible}:{}),...(f.interpolation?{interpolation:f.interpolation}:{}),...(f.text!=null?{text:f.text}:{}),...(style?{textStyle:style}:{}),time:f.time,position:vector(f.position,-positionLimit,positionLimit,'关键帧位置'),rotation:vector(f.rotation,-360,360,'关键帧旋转'),scale:vector(f.scale,.01,scaleLimit,'关键帧尺寸')};
       });
     }
     const sounds=(clip.sounds??[]).map(s=>{

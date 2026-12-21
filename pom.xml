@@ -8,7 +8,7 @@
     <dependency><groupId>io.papermc.paper</groupId><artifactId>paper-api</artifactId><version>26.3.build.242-stable</version><scope>provided</scope></dependency>
     <dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId><version>5.11.4</version><scope>test</scope></dependency>
   </dependencies>
-  <build><resources><resource><directory>src/main/resources</directory><includes><include>plugin.yml</include><include>config.yml</include><include>lang/*.properties</include><include>models/*.json</include><include>retired-examples.sha256</include><include>resourcepacks/display-custom-colors-0.3.0.zip</include></includes></resource></resources><plugins>
+  <build><resources><resource><directory>src/main/resources</directory><includes><include>plugin.yml</include><include>config.yml</include><include>lang/*.properties</include><include>models/*.json</include><include>retired-examples.sha256</include><include>resourcepacks/display-custom-colors-0.3.0.zip</include><include>resourcepacks/display-custom-block-items.zip</include></includes></resource></resources><plugins>
     <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.14.1</version></plugin>
     <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.5.2</version></plugin>
   </plugins></build>

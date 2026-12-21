@@ -7,15 +7,40 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /** Display Custom model JSON. */
-public record Model(int version, String name, List<Part> parts, Map<String, Animation> animations, List<Group> groups, Playback playback, ModelInfo info, ModelActionMenu actionMenu) {
+public record Model(int version, String name, List<Part> parts, Map<String, Animation> animations, List<Group> groups, Playback playback, ModelInfo info, ModelActionMenu actionMenu, BlockDefinition block, List<EquipmentAppearance> equipmentAppearance, Map<String, AnimationVariants.Group> animationGroups) {
     public static final int MAX_PARTS = 1024;
     public static final int MIN_VERSION = 1;
-    public static final int MAX_VERSION = 12;
+    public static final int MAX_VERSION = 14;
     public static final String SUPPORTED_VERSIONS = MIN_VERSION + "–" + MAX_VERSION;
+    public Model(int version,String name,List<Part> parts,Map<String,Animation> animations,List<Group> groups,Playback playback,ModelInfo info,ModelActionMenu actionMenu,BlockDefinition block){this(version,name,parts,animations,groups,playback,info,actionMenu,block,null,null);}
+
+    Map<String, Animation> playableAnimations() {
+        if (animationGroups == null || animationGroups.isEmpty()) return animations == null ? Map.of() : animations;
+        Map<String, Animation> playable = new LinkedHashMap<>(animations);
+        animationGroups.forEach((id, group) -> playable.putIfAbsent(id, animations.get(group.animations().getFirst())));
+        return playable;
+    }
+    public Model(int version,String name,List<Part> parts,Map<String,Animation> animations,List<Group> groups,Playback playback,ModelInfo info,ModelActionMenu actionMenu){this(version,name,parts,animations,groups,playback,info,actionMenu,null);}
     public Model(int version,String name,List<Part> parts,Map<String,Animation> animations,List<Group> groups,Playback playback,ModelInfo info){this(version,name,parts,animations,groups,playback,info,null);}
     public Model(int version,String name,List<Part> parts,Map<String,Animation> animations,List<Group> groups,Playback playback){this(version,name,parts,animations,groups,playback,null);}
     public Model(int version, String name, List<Part> parts) { this(version,name,parts,null,null,null); }
     public Model(int version,String name,List<Part> parts,Map<String,Animation> animations){this(version,name,parts,animations,null,null);}
+    public record BlockDefinition(Boolean collision, Integer breakTicks, Double blastResistance, String itemMaterial,
+                                  String itemModel, String interactAnimation) {
+        public boolean collidable() { return collision == null || collision; }
+        public int miningTicks() { return breakTicks == null ? 20 : breakTicks; }
+        public double resistance() { return blastResistance == null ? 6 : blastResistance; }
+        public String carrier() { return itemMaterial == null ? "PAPER" : itemMaterial; }
+        public String icon() { return itemModel == null ? "display_custom:block_items/default" : itemModel; }
+
+        void validate(Map<String, Animation> clips) {
+            if (miningTicks() < 0 || miningTicks() > 12000 || !Double.isFinite(resistance()) || resistance() < 0
+                || !carrier().matches("[A-Z0-9_]+") || !icon().matches("display_custom:[a-z0-9_-]+(?:/[a-z0-9_-]+)*")
+                || interactAnimation != null && (clips == null || !clips.containsKey(interactAnimation))) {
+                throw Messages.failure("error.block.definition");
+            }
+        }
+    }
     public record Group(String id,float[] position,float[] rotation,float[] scale,String group,String kind,float[] pivot,Float length,List<String> tags,Physics physics) {
         public Group(String id,float[] p,float[] r,float[] s,String group,String kind,float[] pivot,Float length,List<String> tags){this(id,p,r,s,group,kind,pivot,length,tags,null);}
         public Group(String id,float[] p,float[] r,float[] s,String group,String kind,float[] pivot,Float length){this(id,p,r,s,group,kind,pivot,length,null);}
@@ -75,6 +100,7 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         JsonElement element=JsonParser.parseReader(reader);
         if(!element.isJsonObject())throw Messages.failure("error.model.object");
         JsonObject root=element.getAsJsonObject();
+        validateBlockJson(root.get("block"));
         ModelInfo.validateJson(root.get("info"));
         for(String field:List.of("parts","groups"))if(root.has(field)&&root.get(field).isJsonArray())for(var node:root.getAsJsonArray(field))if(node.isJsonObject())ModelInfo.validateTagsJson(node.getAsJsonObject().get("tags"));
         if (root.has("groups") && root.get("groups").isJsonArray()) {
@@ -120,6 +146,24 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         }
         return new Gson().fromJson(root,Model.class).validate();
     }
+
+    private static void validateBlockJson(JsonElement value) {
+        if (value == null || value.isJsonNull()) return;
+        if (!value.isJsonObject()) throw Messages.failure("error.block.definition");
+        var fields = value.getAsJsonObject();
+        for (String key : List.of("collision", "breakTicks", "blastResistance", "itemMaterial", "itemModel", "interactAnimation")) {
+            var field = fields.get(key);
+            if (field == null || field.isJsonNull()) continue;
+            if (!field.isJsonPrimitive()) throw Messages.failure("error.block.definition");
+            var primitive = field.getAsJsonPrimitive();
+            boolean valid = switch (key) {
+                case "collision" -> primitive.isBoolean();
+                case "breakTicks", "blastResistance" -> primitive.isNumber();
+                default -> primitive.isString();
+            };
+            if (!valid) throw Messages.failure("error.block.definition");
+        }
+    }
     private static void validatePhysicsJson(JsonElement value) {
         if (value == null || value.isJsonNull()) return;
         if (!value.isJsonObject()) throw Messages.failure("error.model.physics");
@@ -133,6 +177,9 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
     public Model validate() {
         if(version<MIN_VERSION || version>MAX_VERSION)
             throw Messages.failure("error.model.version", version, SUPPORTED_VERSIONS);
+        if (block != null) {
+            if (version < 13) throw Messages.failure("error.block.version");
+        }
         if(info!=null){if(version<7)throw Messages.failure("error.model.info-version");info.validate();}
         if(version<3 && (groups!=null || playback!=null || parts!=null&&parts.stream().anyMatch(p->p!=null&&p.group!=null) || animations!=null&&animations.values().stream().anyMatch(a->a!=null&&a.sounds!=null)))throw Messages.failure("error.model.group-version");
         if(name==null || !name.matches("[a-z0-9_-]{1,48}"))throw Messages.failure("error.model.name");
@@ -169,7 +216,7 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
                 if(g==null || g.id==null || !g.id.matches("[a-zA-Z0-9_-]{1,48}") || Set.of("__proto__","prototype","constructor").contains(g.id) || !ids.add(g.id))throw Messages.failure("error.model.group-id");
                 if(version<5 && (g.group!=null||g.kind!=null||g.pivot!=null||g.length!=null))throw Messages.failure("error.model.bone-version");
                 if(g.kind!=null&&!Set.of("group","bone").contains(g.kind))throw Messages.failure("error.model.node-type");
-                if(g.pivot!=null)vector(g.pivot,-32,32,"pivot");
+                if(g.pivot!=null)vector(g.pivot,block==null?-32:-Float.MAX_VALUE,block==null?32:Float.MAX_VALUE,"pivot");
                 if(g.length!=null&&(!Float.isFinite(g.length)||g.length<.01||g.length>32))throw Messages.failure("error.model.bone-length");
                 if(g.physics!=null && (version<10 || !g.physics.valid()))throw Messages.failure("error.model.physics");
                 groupIds.add(g.id);validateTRS(g.position,g.rotation,g.scale);
@@ -230,9 +277,21 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
                 }
             }
         }
+        if (version < 14 && (equipmentAppearance != null || animationGroups != null))
+            throw Messages.failure("error.model.appearance-version");
+        if (equipmentAppearance != null) {
+            if (equipmentAppearance.size() > 64 || equipmentAppearance.stream().anyMatch(Objects::isNull))
+                throw Messages.failure("error.model.equipment-appearance");
+            for (var rule : equipmentAppearance) rule.validate(ids, heldHands);
+        }
+        if (animationGroups != null) {
+            if (animationGroups.size() > 64) throw Messages.failure("error.model.animation-group");
+            AnimationVariants.validate(animationGroups, animations);
+        }
+        if (block != null) block.validate(playableAnimations());
         if (actionMenu != null) {
             if (version < 12) throw Messages.failure("error.menu.version");
-            actionMenu.validate(ids, animations);
+            actionMenu.validate(ids, playableAnimations());
         }
         return this;
     }
@@ -287,8 +346,11 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         var layer=overlay(part.id,action,reaction);
         return layer!=null?sampleText(part,layer.clip,layer.seconds,true):sampleText(part,clip,seconds,true);
     }
-    private static void validateTRS(float[] p,float[] r,float[] s) {
-        vector(p,-32,32,"position");vector(r,-360,360,"rotation");vector(s,.01f,16,"scale");
+    private void validateTRS(float[] p,float[] r,float[] s) {
+        float positionLimit = block == null ? 32 : Float.MAX_VALUE;
+        vector(p,-positionLimit,positionLimit,"position");
+        vector(r,-360,360,"rotation");
+        vector(s,.01f,block==null?16:Float.MAX_VALUE,"scale");
     }
     private static void vector(float[] v,float min,float max,String field) {
         if(v==null || v.length!=3)throw Messages.failure("error.model.vector", field);
@@ -598,15 +660,25 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
     }
     /** Uses the displayed matrices, including blend and visibility, rather than re-sampling the target pose. */
     public float topHeight(Map<String,Matrix4f> rendered) {
+        return topHeight(rendered, 0);
+    }
+
+    float topHeight(Map<String,Matrix4f> rendered, float pitch) {
+        double radians = Math.toRadians(pitch);
+        float cos = pitch == 0 ? 1 : (float)Math.cos(radians);
+        float sin = pitch == 0 ? 0 : (float)Math.sin(radians);
         float top=0;
         for(Part p:parts){
             var m=rendered.get(p.id());if(m==null)continue;
-            if(p.entityType().equals("text")){top=Math.max(top,m.m31());continue;}
-            float x = m.m01(), y = m.m11(), z = m.m21();
+            float originY = cos * m.m31() - sin * m.m32();
+            if(p.entityType().equals("text")){top=Math.max(top,originY);continue;}
+            float x = cos * m.m01() - sin * m.m02();
+            float y = cos * m.m11() - sin * m.m12();
+            float z = cos * m.m21() - sin * m.m22();
             float offset = p.entityType().equals("block")
                 ? Math.max(0, x) + Math.max(0, y) + Math.max(0, z)
                 : (Math.abs(x) + Math.abs(y) + Math.abs(z)) * .5f;
-            top = Math.max(top, m.m31() + offset);
+            top = Math.max(top, originY + offset);
         }
         return top;
     }

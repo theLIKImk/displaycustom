@@ -78,6 +78,33 @@ class PlayerBindingTest {
             var v=a.getDirection();assertEquals(-face.getModX(),v.getX(),1e-6);assertEquals(-face.getModZ(),v.getZ(),1e-6);
         }
     }
+    @Test void groundedLocomotionFacesDisplacementWhileHeadKeepsPlayerGaze() {
+        for (String state : List.of("walk", "run", "sneak_walk")) {
+            for (var delta : List.of(new double[]{.1, 0}, new double[]{0, -.1}, new double[]{-.1, .1}, new double[]{0, .1})) {
+                float viewYaw = (float) Math.toDegrees(Math.atan2(-delta[0], delta[1])) + 25;
+                float bodyYaw = PlayerAnimation.bodyYaw(state, 35, viewYaw, delta[0], delta[1]);
+                var position = new org.bukkit.Location(null, 0, 64, 0, viewYaw, 25);
+                var origin = SpawnPlacement.at(position, bodyYaw);
+                var direction = origin.getDirection();
+                double length = Math.hypot(delta[0], delta[1]);
+                assertEquals(delta[0] / length, direction.getX(), 1e-6);
+                assertEquals(delta[1] / length, direction.getZ(), 1e-6);
+                assertEquals(0, origin.getPitch());
+                assertEquals(0, PlayerAnimation.relativeYaw(viewYaw, bodyYaw + PlayerAnimation.relativeYaw(viewYaw, bodyYaw)), 1e-5);
+            }
+        }
+        assertEquals(35, PlayerAnimation.bodyYaw("walk", 35, 0, .0001, .0001));
+        assertEquals(35, PlayerAnimation.bodyYaw("walk", 35, 0, 50, 0));
+        for (String state : List.of("stand", "sit", "fly", "swim", "climb", "jump", "fall", "sleep")) {
+            assertEquals(35, PlayerAnimation.bodyYaw(state, 35, 0, .1, .1));
+        }
+    }
+    @Test void backwardAndDiagonalBackstepsKeepFacingForward() {
+        assertEquals(0, PlayerAnimation.bodyYaw("walk", 180, 0, 0, -.1));
+        assertEquals(90, PlayerAnimation.bodyYaw("sneak_walk", -90, 90, .1, -.1));
+        assertEquals(179, PlayerAnimation.bodyYaw("walk", 0, 179, 0, .1));
+        assertEquals(-90, PlayerAnimation.bodyYaw("walk", 35, 0, .1, 0));
+    }
     private String state(boolean a,boolean b,boolean c,boolean d,boolean e,boolean f,boolean g,boolean h,boolean i){return PlayerAnimation.state(new PlayerAnimation.State(a,b,c,d,e,f,g,h,i));}
     @Test void malformedInfoAndAmbiguousTagsAreRejected(){
         JsonObject original=JsonParser.parseString(JSON).getAsJsonObject();

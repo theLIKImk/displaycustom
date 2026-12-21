@@ -1,0 +1,31 @@
+{
+  "version": 13,
+  "name": "block_example",
+  "info": {"name": "青铜机关方块"},
+  "block": {
+    "collision": true,
+    "breakTicks": 30,
+    "blastResistance": 12,
+    "itemMaterial": "PAPER",
+    "itemModel": "display_custom:block_items/example",
+    "interactAnimation": "activate"
+  },
+  "parts": [
+    {"id": "base", "material": "GRAY_CONCRETE", "position": [0,0.22,0], "rotation": [0,0,0], "scale": [1,0.44,1]},
+    {"id": "lid", "material": "CYAN_CONCRETE", "position": [0,0.65,0], "rotation": [0,0,0], "scale": [0.9,0.4,0.9]},
+    {"id": "front", "material": "SEA_LANTERN", "position": [0,0.62,0.47], "rotation": [0,0,0], "scale": [0.38,0.19,0.06], "emissive": true}
+  ],
+  "animations": {
+    "activate": {
+      "duration": 0.8,
+      "loop": false,
+      "tracks": {
+        "lid": [
+          {"time": 0, "position": [0,0.65,0], "rotation": [0,0,0], "scale": [0.9,0.4,0.9]},
+          {"time": 0.4, "position": [0,1.05,0], "rotation": [0,45,0], "scale": [0.9,0.4,0.9]},
+          {"time": 0.8, "position": [0,0.65,0], "rotation": [0,0,0], "scale": [0.9,0.4,0.9]}
+        ]
+      }
+    }
+  }
+}

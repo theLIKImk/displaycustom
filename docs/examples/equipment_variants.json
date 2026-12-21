@@ -1,0 +1,43 @@
+{
+  "version": 14,
+  "name": "equipment_variants",
+  "parts": [
+    {"id":"shirt","material":"LIGHT_BLUE_CONCRETE","position":[0,1.04,0],"rotation":[0,0,0],"scale":[0.52,0.65,0.27]},
+    {"id":"head","material":"WHITE_CONCRETE","tags":["head"],"position":[0,1.58,0],"rotation":[0,0,0],"scale":[0.37,0.38,0.34]},
+    {"id":"legs","material":"GRAY_CONCRETE","position":[0,0.39,0],"rotation":[0,0,0],"scale":[0.42,0.68,0.25]},
+    {"id":"armor_coat","material":"LIGHT_GRAY_CONCRETE","position":[0,1.04,0],"rotation":[0,0,0],"scale":[0.57,0.65,0.31]},
+    {"id":"jetpack_left","group":"jetpack","material":"CYAN_CONCRETE","position":[0.14,1.08,-0.22],"rotation":[0,0,0],"scale":[0.16,0.55,0.19]},
+    {"id":"jetpack_right","group":"jetpack","material":"CYAN_CONCRETE","position":[-0.14,1.08,-0.22],"rotation":[0,0,0],"scale":[0.16,0.55,0.19]},
+    {"id":"left_sleeve","group":"left_arm","material":"WHITE_CONCRETE","position":[0.35,1.08,0],"rotation":[0,0,0],"scale":[0.14,0.48,0.16]},
+    {"id":"right_sleeve","group":"right_arm","material":"WHITE_CONCRETE","position":[-0.35,1.08,0],"rotation":[0,0,0],"scale":[0.14,0.48,0.16]},
+    {"id":"left_grip","group":"left_arm","type":"item","heldItem":"left","position":[0.35,0.86,0.14],"rotation":[0,0,0],"scale":[0.55,0.55,0.55]},
+    {"id":"right_grip","group":"right_arm","type":"item","heldItem":"right","position":[-0.35,0.86,0.14],"rotation":[0,0,0],"scale":[0.55,0.55,0.55]}
+  ],
+  "groups": [
+    {"id":"left_arm","kind":"bone","tags":["arm"],"pivot":[0.35,1.31,0],"position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]},
+    {"id":"right_arm","kind":"bone","tags":["arm"],"pivot":[-0.35,1.31,0],"position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]},
+    {"id":"jetpack","position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]}
+  ],
+  "animations": {
+    "atk1": {"duration":0.4,"loop":false,"itemUse":{"state":"use","items":["#sword"]},"tracks":{"right_arm":[
+      {"time":0,"position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]},
+      {"time":0.15,"position":[0,0,0],"rotation":[-110,0,0],"scale":[1,1,1]},
+      {"time":0.4,"position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]}]}},
+    "atk2": {"duration":0.45,"loop":false,"tracks":{"right_arm":[
+      {"time":0,"position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]},
+      {"time":0.17,"position":[0,0,0],"rotation":[-70,-45,35],"scale":[1,1,1]},
+      {"time":0.45,"position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]}]}},
+    "atk3": {"duration":0.5,"loop":false,"tracks":{"right_arm":[
+      {"time":0,"position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]},
+      {"time":0.2,"position":[0,0,0],"rotation":[-90,38,-25],"scale":[1,1,1]},
+      {"time":0.5,"position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]}]}}
+  },
+  "equipmentAppearance": [
+    {"slot":"left","items":["#sword"],"item":{"material":"BLAZE_ROD"}},
+    {"slot":"chest","items":["minecraft:iron_chestplate"],"show":["armor_coat"],"hide":["shirt"]},
+    {"slot":"chest","items":["minecraft:elytra"],"show":["jetpack"]}
+  ],
+  "animationGroups": {
+    "attack":{"trigger":"atk1","mode":"sequence","animations":["atk1","atk2","atk3"]}
+  }
+}

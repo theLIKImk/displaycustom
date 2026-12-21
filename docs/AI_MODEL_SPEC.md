@@ -1,7 +1,7 @@
 # Display Custom 模型 JSON 生成规范（供 AI 使用）
 
 适用 Display Custom 0.11.2 / Display Studio 0.11.1、Paper 26.3 和 Java 25。
-协议基线为 JSON `version: 7`。物品触发和手持占位符使用 v8，并行动画使用 v9，骨骼摆动物理使用 v10，部件自发光使用 v11，动作菜单使用 v12。
+协议基线为 JSON `version: 7`。物品触发和手持占位符使用 v8，并行动画使用 v9，骨骼摆动物理使用 v10，部件自发光使用 v11，动作菜单使用 v12，自定义方块使用 v13，装备外观和动画组使用 v14。
 
 本文可单独交给其他 AI。生成目标是本插件的展示实体组合模型，不是 Minecraft 原生资源模型 JSON、Blockbench `.bbmodel`、glTF 或 Blender 场景。
 
@@ -519,3 +519,45 @@ Display Studio 在「展示类型」下提供「自发光」复选框。Blockben
 按钮的事件按数组顺序执行。组作用于全部后代部件。菜单显隐叠加在动画显隐之上，换装和显隐保存在当前实例。菜单最多 8 层、256 个选项，单个按钮最多 12 个事件。
 
 `/dc menu` 打开自己的绑定模型菜单。`/dc menu dialog` 或 `/dc menu chest` 指定界面。用 `/dc menu <实例ID> [chest|dialog]` 打开放置模型菜单，需同时拥有 `displaycustom.menu` 和 `displaycustom.play`。Display Studio 的「动作菜单」和 Blockbench 的「动作菜单 JSON」都能编辑配置。
+
+## 16. JSON v13 自定义方块
+
+使用 `"version": 13`，在顶层加入 `block`。范例 `block_example` 随插件安装。[范例 JSON](../src/main/resources/models/block_example.json)
+
+| 字段 | 默认值 | 含义 |
+| --- | --- | --- |
+| `collision` | `true` | 在落点放一个屏障作为 1×1×1 碰撞。关闭时使用可点击的无碰撞交互实体 |
+| `breakTicks` | `20` | 生存模式挖掘所需游戏刻，范围为 0–12000。创造模式可立即破坏 |
+| `blastResistance` | `6` | 非负数。越高越能抵御爆炸，服务端按爆炸强度、到落点的距离和遮挡判定 |
+| `itemMaterial` | `PAPER` | Bukkit 物品类型，用于承载放置物品 |
+| `itemModel` | `display_custom:block_items/default` | 放置物品的外观，使用 `display_custom` 命名空间 |
+| `interactAnimation` | 省略 | 右键时播放的动画，填写本模型的动画 ID |
+
+可见几何、骨骼和关键帧解除普通模型的位置与缩放范围，仍受 Minecraft 渲染精度、可见距离和服务器实体配额影响。屏障与交互区域都只占落点一格。模型脚底应设在 Y=0，X/Z 原点为方块底面中心，正面为 +Z。方块物品放置时采用玩家的水平视角。碰撞、挖掘时间和爆炸抗性会随每次放置保存。
+
+物品定义放在 `assets/display_custom/items/`，模型放在 `assets/display_custom/models/`，贴图放在 `assets/display_custom/textures/`。内置图标由 `display-custom-block-items.zip` 提供。Display Studio 的「自定义方块」和 Blockbench 的「自定义方块 JSON」可编辑此配置。
+
+## 17. JSON v14 装备外观与动画组
+
+把 [装备外观与攻击范例](examples/equipment_variants.json) 放进服务端模型目录，执行 `/dc reload` 和 `/dc use equipment_variants`。如果当前隐藏自己的模型，执行 `/dc showmemodel` 后用 F5 查看。左手持剑会显示烈焰棒，穿铁胸甲会换上外套，穿鞘翅会显示喷气背包。主手持剑挥动时可在调试面板看到 `atk1 → atk2 → atk3 → atk1`。也可以把同一个文件导入 Display Studio，在「装备外观与动画组」中编辑，或在 Blockbench 的「编辑 → Display Custom 属性」中修改两个 JSON 字段。
+
+```json
+{
+  "equipmentAppearance": [
+    {"slot":"left", "items":["#sword"], "item":{"material":"BLAZE_ROD"}},
+    {"slot":"chest", "items":["minecraft:iron_chestplate"], "show":["armor_coat"], "hide":["shirt"]},
+    {"slot":"chest", "items":["minecraft:elytra"], "show":["jetpack"]}
+  ],
+  "animationGroups": {
+    "attack": {"trigger":"atk1", "mode":"sequence", "animations":["atk1","atk2","atk3"]}
+  }
+}
+```
+
+- `slot` 使用模型角色的物理左右手 `left`、`right`，或装备槽 `head`、`chest`、`legs`、`feet`。默认状态 `equipped` 表示装备或拿着就生效。手部规则可选 `state: "using"`，仅在持续使用或短时动作中生效。
+- `items` 支持自定义物品的 `item_model` ID、原版物品 ID、`#sword` 等物品类别和 `*`。每个槽只应用优先级最高的一条。自定义 ID 优先于原版 ID，其次为类别和通配符。同等匹配时，正在使用的 `using` 规则优先，剩余并列按文件顺序。
+- `item` 替换对应手持占位符的显示物品，需要先给模型设置 `heldItem: "left"` 或 `"right"`。可给替代物品加 `itemModel`，例如 `"display_custom:items/staff"`，玩家客户端需要对应资源包。
+- `show` 和 `hide` 支持部件、组和骨骼 ID。出现在任意 `show` 列表中的部件默认隐藏，匹配规则后显示。多个装备槽同时生效时，`hide` 优先。关键帧和动作菜单仍然可以隐藏这些部件。卸下装备或换回未匹配物品后恢复默认外观。实际装备、耐久度、道具属性与物品使用动画依然基于玩家装备的原物品。
+- `trigger` 填写已有动画 ID，将原动画的状态标签或物品触发规则配置在该动画上。无需给成员重复配置同一条规则。省略 `trigger` 时，可以用动作菜单、`/dc play <放置实例ID> attack 1` 或 API 按组名触发。
+- `sequence` 每次触发选下一段，到末尾回到第一段。顺序独立于其他模型实例。持续行走、握持和蓄力会保留本次选中的成员，直到重新进入相应触发。换绑模型或服务器重启后，顺序重新从第一段开始。已放置模型恢复时沿用之前保存的动画成员。
+- `random` 每次独立抽取，允许连续两次选中同一段。自动物品动作的成员可分别设置 `parallel`。成员省略该字段时，沿用触发动画的并行设置。

@@ -7,7 +7,8 @@ import {validateModel} from '../editor/src/model.js';
 const read=path=>validateModel(JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8')));
 const files=['docs/examples/simple_cube.json','docs/examples/ai_items.json',
  'src/test/resources/fixtures/advanced_demo.json','src/main/resources/models/testdoll.json',
- 'src/main/resources/models/whale_girl.json','src/test/resources/fixtures/action_menu_demo.json'];
+ 'src/main/resources/models/whale_girl.json','src/test/resources/fixtures/action_menu_demo.json','src/main/resources/models/block_example.json',
+ 'docs/examples/equipment_variants.json'];
 let poses=0;
 for(const file of files){
   const original=read(file);
@@ -15,6 +16,9 @@ for(const file of files){
   assert.equal(restored.name,original.name);
   assert.deepEqual(restored.info,original.info);
   assert.deepEqual(restored.actionMenu,original.actionMenu);
+  assert.deepEqual(restored.block,original.block);
+  assert.deepEqual(restored.equipmentAppearance,original.equipmentAppearance);
+  assert.deepEqual(restored.animationGroups,original.animationGroups);
   assert.equal(restored.version, original.version < 5 ? 5 : original.version);
   for (const node of original.groups ?? []) {
     assert.deepEqual(restored.groups.find(group => group.id === node.id)?.physics, node.physics);

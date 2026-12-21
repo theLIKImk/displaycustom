@@ -50,8 +50,13 @@ export class ResourcePreview {
   }catch(error){group.traverse(o=>{o.geometry?.dispose();for(const m of o.material?Array.isArray(o.material)?o.material:[o.material]:[]){m.map?.dispose();m.dispose();}});this.messages.set(key,error.message);return null;}
  }
  filesForModel(model){
-  const used=new Set();for(const p of model.parts)if(p.itemModel&&!p.itemModel.startsWith('display_custom:colors/')){
-   const value=this.definition(p.itemModel,used);for(const ref of Object.values(value.textures??{})){if(ref.startsWith('#'))continue;used.add(keyPath(ref,'textures','png'));}
+  const used=new Set();
+  const models = new Set(model.parts.map(part => part.itemModel).filter(Boolean));
+  if (model.block?.itemModel && !['display_custom:block_items/default','display_custom:block_items/example'].includes(model.block.itemModel)) {
+   models.add(model.block.itemModel);
+  }
+  for(const key of models)if(!key.startsWith('display_custom:colors/')){
+   const value=this.definition(key,used);for(const ref of Object.values(value.textures??{})){if(ref.startsWith('#'))continue;used.add(keyPath(ref,'textures','png'));}
   }
   return Object.fromEntries([...used].map(path=>{if(!this.files[path])throw Error('缺少资源 '+path);return [path,this.files[path]];}));
  }

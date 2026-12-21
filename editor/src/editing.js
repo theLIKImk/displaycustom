@@ -2,6 +2,7 @@ import {Matrix3,Matrix4,Quaternion,Euler,Vector3} from 'three';
 import {trs,samplePart,putFrame} from './animation.js';
 import {trsMatrix,nodeMatrix,ancestors} from './groups.js';
 import {colorKey} from './palette.js';
+import {BLOCK_TRANSFORM_LIMIT} from './model.js';
 
 export function editPose(model,id,clipName,time,mode){
   const target=[...(model.groups??[]),...model.parts].find(p=>p.id===id);
@@ -38,7 +39,8 @@ export function translateSelection(model,ids,delta,options){
     }
     const pose=editPose(model,target.id,options.clipName,options.time,options.mode);
     const position=pose.position.map((n,i)=>Math.round((n+offset.getComponent(i))*1e6)/1e6);
-    if(position.some(n=>!Number.isFinite(n)||n< -32||n>32))throw Error('移动后局部位置超出 -32…32 范围');
+    const limit = model.block ? BLOCK_TRANSFORM_LIMIT : 32;
+    if(position.some(n=>!Number.isFinite(n)||Math.abs(n)>limit))throw Error('移动后局部位置超出支持范围');
     if(options.mode==='keyframe')putFrame(model.animations[options.clipName],target.id,options.time,{...pose,position});
     else target.position=position;
   }
@@ -53,7 +55,8 @@ export const timePixels=(seconds,pixelsPerSecond)=>seconds*pixelsPerSecond;
 export function scaleSelection(model,ids,factors,options){
  for(const target of rootSelection(model,ids)){
   const value=editPose(model,target.id,options.clipName,options.time,options.mode);value.scale=value.scale.map((n,i)=>n*factors[i]);
-  if(value.scale.some(n=>!Number.isFinite(n)||n<.01||n>16))throw Error('缩放超出 0.01–16');
+  const limit = model.block ? BLOCK_TRANSFORM_LIMIT : 16;
+  if(value.scale.some(n=>!Number.isFinite(n)||n<.01||n>limit))throw Error('缩放超出支持范围');
   if(options.mode==='keyframe')putFrame(model.animations[options.clipName],target.id,options.time,value);else target.scale=value.scale;
  }
 }

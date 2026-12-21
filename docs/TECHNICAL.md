@@ -1,6 +1,6 @@
 # Display Custom 技术文档
 
-当前插件 0.2、网页编辑器 0.11.1，支持 JSON v1–v12，运行于 Paper 26.3 / Java 25。操作见 [精简开发手册](DEV_GUIDE.md)，协议示例见 [AI 建模规范](AI_MODEL_SPEC.md)，旧行为见 [开发演进](DEV_HISTORY.md)。
+当前插件 0.2、网页编辑器 0.11.1，支持 JSON v1–v14，运行于 Paper 26.3 / Java 25。操作见 [精简开发手册](DEV_GUIDE.md)，协议示例见 [AI 建模规范](AI_MODEL_SPEC.md)，旧行为见 [开发演进](DEV_HISTORY.md)。
 
 ## 1. 组件与职责
 
@@ -10,14 +10,14 @@
 | 网页编辑器 | 0.11.1 / Three.js / Vite | 部件编辑、动画制作、浏览器本地预览、JSON 导出 |
 | 公共颜色包 | 0.3.0 / 资源格式 `[97,1]` | 4096 个颜色定义、16 个别名、共享立方体与白色贴图 |
 | Blender Bridge | 0.1.1 / Blender 4.5 LTS | 长方体模型导入导出、原生动画烘焙、采样误差检查 |
-| JSON 协议 | v1–v12 | 模型部件、动画、摆动物理、自发光和动作菜单的交换格式 |
+| JSON 协议 | v1–v14 | 模型部件、动画、摆动物理、自发光、动作菜单、装备外观和动画组的交换格式 |
 
 组件版本独立。修改编辑器不必修改资源包；修改 JSON 协议语义则必须核对三端读取与计算代码。
 
 ```mermaid
 flowchart LR
     B[Blender 场景] --> C[codec.py 求值与烘焙]
-    C -->|JSON v1| J[模型 JSON v1–v12]
+    C -->|JSON v1| J[模型 JSON v1–v14]
     W[网页编辑器] <--> J
     J --> M[Java Model.read / validate]
     M --> I[运行时实例与动画时钟]

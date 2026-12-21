@@ -26,7 +26,8 @@ function openModel(content){
   const model=importProject(JSON.parse(content.replace(/^\uFEFF/,'')));
   setupProject(format);
   Project.name=model.name;
-  encode(Project,projectData,{name:model.name,version:model.version,info:model.info,playback:model.playback,actionMenu:model.actionMenu});
+  encode(Project,projectData,{name:model.name,version:model.version,info:model.info,playback:model.playback,actionMenu:model.actionMenu,block:model.block,
+    equipmentAppearance:model.equipmentAppearance,animationGroups:model.animationGroups});
   const groups=new Map(),textures=new Map();
   const byId=new Map(model.nodes.map(node=>[node.id,node]));
   function addNode(node){
@@ -132,7 +133,7 @@ function editProperties(){
   const animation=BBAnimation.selected;
   const data=node&&read(node,nodeData);
   const clip=animation&&read(animation,clipData);
-  const {name,version,playback,info,actionMenu}=read(Project,projectData);
+  const {name,version,playback,info,actionMenu,block,equipmentAppearance,animationGroups}=read(Project,projectData);
   const {id:unusedId,group:unusedGroup,position:unusedP,rotation:unusedR,scale:unusedS,...extra}=data?.meta??{};
   const {duration,loop,...clipMeta}=clip?.meta??{};
   new Dialog({
@@ -141,6 +142,9 @@ function editProperties(){
       name:{label:'模型 ID',type:'text',value:name??Project.name},
       info:{label:'模型信息 JSON',type:'textarea',value:JSON.stringify(info??{},null,2)},
       actionMenu:{label:'动作菜单 JSON',type:'textarea',value:JSON.stringify(actionMenu??null,null,2)},
+      block:{label:'自定义方块 JSON',type:'textarea',value:JSON.stringify(block??null,null,2)},
+      equipmentAppearance:{label:'装备外观 JSON',type:'textarea',value:JSON.stringify(equipmentAppearance??null,null,2)},
+      animationGroups:{label:'动画组 JSON',type:'textarea',value:JSON.stringify(animationGroups??null,null,2)},
       ...(node?{node:{label:node.name+' 部件或组属性',type:'textarea',value:JSON.stringify(extra,null,2)}}:{}),
       ...(animation?{animation:{label:animation.name+' 动画规则',type:'textarea',value:JSON.stringify(clipMeta,null,2)}}:{})
     },
@@ -153,10 +157,14 @@ function editProperties(){
         scene.name=form.name.trim();
         scene.info=nextInfo;
         scene.actionMenu=JSON.parse(form.actionMenu);
+        scene.block=JSON.parse(form.block);
+        scene.equipmentAppearance=JSON.parse(form.equipmentAppearance);
+        scene.animationGroups=JSON.parse(form.animationGroups);
         if(node)scene.nodes.find(candidate=>candidate.id===node.name).meta=nextNode;
         if(animation)scene.animations.find(clip=>clip.name===animation.name).meta=nextClip;
         const checked=exportProject(scene);
-        encode(Project,projectData,{name:checked.name,version:checked.version??version,playback,info:checked.info,actionMenu:checked.actionMenu});
+        encode(Project,projectData,{name:checked.name,version:checked.version??version,playback,info:checked.info,actionMenu:checked.actionMenu,block:checked.block,
+          equipmentAppearance:checked.equipmentAppearance,animationGroups:checked.animationGroups});
         if(node)encode(node,nodeData,{...data,meta:nextNode});
         if(animation)encode(animation,clipData,{...clip,meta:nextClip});
         Project.saved=false;
@@ -176,7 +184,7 @@ Plugin.register(id,{
       new Property(Cube,'string',nodeData,{default:'',condition:()=>isBridge()}),
       new Property(BBAnimation,'string',clipData,{default:'',condition:()=>isBridge()})
     ];
-    format=new ModelFormat(id,{name:'Display Custom',description:'Display Custom JSON v1–v12',
+    format=new ModelFormat(id,{name:'Display Custom',description:'Display Custom JSON v1–v14',
       icon:'view_in_ar',category:'minecraft',bone_rig:true,animation_mode:true,rotate_cubes:true,
       centered_grid:true,forward_direction:'+z',euler_order:'XYZ',quaternion_interpolation:false,
       molang:false,paint_mode:false,integer_size:false});

@@ -28,4 +28,10 @@ class NametagHeightTest {
         assertEquals(0,m.topHeight(Map.of()),1e-5);
         assertEquals(.1,m.topHeight(Map.of("hair",new Matrix4f().rotationZ((float)Math.PI/2).scale(.2f,.6f,.2f))),1e-5);
     }
+    @Test void measuresHeightAboveAPitchedPlacement() {
+        var m = model("item");
+        var pose = Map.of("hair", new Matrix4f().translation(0, 2, -3).scale(.2f, .6f, .4f));
+        assertEquals(2.3, m.topHeight(pose), 1e-5);
+        assertEquals(3.2, m.topHeight(pose, 90), 1e-5);
+    }
 }

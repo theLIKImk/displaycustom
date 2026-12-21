@@ -31,6 +31,25 @@ export function texturePng(hex) {
 }
 const json=value=>strToU8(JSON.stringify(value,null,2)+'\n');
 
+export function blockItemFiles() {
+  const files = {'pack.mcmeta': json({pack: {description: 'Display Custom · Block Items', min_format: PACK_FORMAT, max_format: PACK_FORMAT}})};
+  for (const [name, color] of Object.entries({default: '#71899d', example: '#32b5a5'})) {
+    const path = 'block_items/' + name;
+    const texture = 'display_custom:item/' + path;
+    const faces = Object.fromEntries(['north','south','east','west','up','down'].map(side => [side, {texture: '#all'}]));
+    files['assets/display_custom/items/' + path + '.json'] = json({model: {type: 'minecraft:model', model: 'display_custom:' + path}});
+    files['assets/display_custom/models/' + path + '.json'] = json({
+      textures: {all: texture, particle: texture},
+      elements: [{from: [0, 0, 0], to: [16, 16, 16], faces}],
+      display: {gui: {rotation: [30, 225, 0], scale: [.65, .65, .65]}},
+    });
+    files['assets/display_custom/textures/item/' + path + '.png'] = texturePng(color);
+  }
+  return files;
+}
+
+export function blockItemZip() { return zipSync(blockItemFiles(), {level: 6}); }
+
 export function colorLibraryFiles(codes=allColorCodes()){
   const files={'pack.mcmeta':json({pack:{description:'Display Custom · 4096 RGB colors · Java 26.3',min_format:PACK_FORMAT,max_format:PACK_FORMAT}})};
   const ref='display_custom:colors/unit_cube',texture='display_custom:item/colors/white';
@@ -48,6 +67,7 @@ export function colorLibraryFiles(codes=allColorCodes()){
 /** Small per-model kit reuses the same public keys; no per-model texture files. */
 export function resourcePackFiles(inputs,extraFiles={}){
   const models=inputs.map(toResourceModel),names=new Set(),codes=new Set();
+  const blockFiles = blockItemFiles();
   for(const model of models){
     if(names.has(model.name))throw Error('重复模型名称：'+model.name);names.add(model.name);
     for(const p of model.parts){
@@ -57,8 +77,19 @@ export function resourcePackFiles(inputs,extraFiles={}){
       if(!hex)throw Error('测试包只能打包公共颜色库引用，外部模型请使用原资源包：'+p.itemModel);
       codes.add(hex.slice(1));
     }
+    const icon = model.block?.itemModel;
+    if (icon) {
+      const hex = keyColor(icon);
+      const asset = 'assets/' + icon.replace(':','/items/') + '.json';
+      if (hex) codes.add(hex.slice(1));
+      else if (!blockFiles[asset] && !extraFiles[asset]) throw Error('缺少方块物品模型资源：' + icon);
+    }
   }
-  return {files:{...colorLibraryFiles([...codes]),...extraFiles},models};
+  const files = colorLibraryFiles([...codes]);
+  if (models.some(model => model.block)) {
+    for (const [key, bytes] of Object.entries(blockFiles)) if (key !== 'pack.mcmeta') files[key] = bytes;
+  }
+  return {files:{...files,...extraFiles},models};
 }
 export function resourcePackZip(inputs){return zipSync(resourcePackFiles(inputs).files,{level:6});}
 export function fullColorLibraryZip(){return zipSync(colorLibraryFiles(),{level:6});}

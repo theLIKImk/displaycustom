@@ -8,7 +8,12 @@ import java.util.*;
 
 /** Desired state survives unloaded chunks, missing model files and offline players. */
 final class PersistentModels {
-    record Placed(String id,String model,UUID world,double x,double y,double z,float yaw,float pitch,float headYaw,float headPitch,String animation,double speed,boolean playing) {}
+    record BlockPlacement(boolean collision, int breakTicks, double blastResistance, String components) {}
+    record Placed(String id,String model,UUID world,double x,double y,double z,float yaw,float pitch,float headYaw,float headPitch,String animation,double speed,boolean playing,BlockPlacement block) {
+        Placed(String id,String model,UUID world,double x,double y,double z,float yaw,float pitch,float headYaw,float headPitch,String animation,double speed,boolean playing) {
+            this(id,model,world,x,y,z,yaw,pitch,headYaw,headPitch,animation,speed,playing,null);
+        }
+    }
     record Data(int version,Map<String,Placed> placed,Map<UUID,String> players) {}
     final Map<String,Placed> placed=new LinkedHashMap<>();
     final Map<UUID,String> players=new LinkedHashMap<>();
@@ -22,6 +27,10 @@ final class PersistentModels {
             for(var e:data.placed().entrySet()){
                 var p=e.getValue();
                 if(p==null||!e.getKey().matches("[a-f0-9]{8}")||!e.getKey().equals(p.id())||p.world()==null||p.model()==null||!p.model().matches("[a-z0-9_-]{1,48}")||!Double.isFinite(p.x())||!Double.isFinite(p.y())||!Double.isFinite(p.z())||!Float.isFinite(p.yaw())||!Float.isFinite(p.pitch())||!Float.isFinite(p.headYaw())||!Float.isFinite(p.headPitch())||!Double.isFinite(p.speed())||p.speed()<.05||p.speed()>20)throw new IOException(Messages.failure("error.persist.instance",e.getKey()));
+                if (p.block() != null && (p.block().breakTicks() < 0 || p.block().breakTicks() > 12000
+                    || !Double.isFinite(p.block().blastResistance()) || p.block().blastResistance() < 0
+                    || p.block().components() != null && p.block().components().length() > 8192))
+                    throw new IOException(Messages.failure("error.persist.instance", e.getKey()));
             }
             for(var e:data.players().entrySet())if(e.getKey()==null||e.getValue()==null||!e.getValue().matches("[a-z0-9_-]{1,48}"))throw new IOException(Messages.failure("error.persist.binding"));
             placed.putAll(data.placed());players.putAll(data.players());

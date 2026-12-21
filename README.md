@@ -37,6 +37,8 @@
 
 [模型库](https://github.com/theLIKImk/displaycustom-models).
 
+当前源码支持 JSON v1–v14。装备外观可根据左右手和穿戴物品切换部件，动画组可在每次触发时顺序或随机选择一段。网页编辑器与 Blockbench 都能配置这两项功能。[协议与配置](docs/AI_MODEL_SPEC.md#17-json-v14-装备外观与动画组) · [装备与三段攻击范例](docs/examples/equipment_variants.json)
+
 0.2 内置苦力怕娘动作菜单范例。客户端启用发布页的 `creeper_girl-resourcepack.zip` 后，可用 `/dc use creeper_girl` 绑定，再用 `/dc menu` 打开菜单。箱子菜单支持翻页，原生对话框由客户端滚动。[模型文件](src/main/resources/models/creeper_girl.json) · [0.2 下载](https://github.com/theLIKImk/displaycustom/releases/tag/v0.2)
 
 ## 权限节点

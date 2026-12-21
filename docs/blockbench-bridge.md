@@ -1,8 +1,10 @@
 # Blockbench Bridge 0.1.0
 
-适用 Blockbench 5.x 和 Display Custom 0.2。桥接读写 Display Custom JSON v1–v12。插件文件名为 `display_custom_bridge.js`。
+适用 Blockbench 5.x 和 Display Custom 0.2。桥接读写 Display Custom JSON v1–v14。插件文件名为 `display_custom_bridge.js`。
 
 在「编辑 → Display Custom 属性」的「动作菜单 JSON」中配置组层级、按钮样式和事件。[动作菜单协议](AI_MODEL_SPEC.md#15-json-v12-动作菜单)
+
+在同一面板中使用「装备外观 JSON」配置手持道具和穿戴外观，使用「动画组 JSON」配置成员、触发动画和播放顺序。动画组引用 Blockbench 动画列表里的动画名称。[装备外观与动画组协议](AI_MODEL_SPEC.md#17-json-v14-装备外观与动画组)
 
 ## 安装与使用
 
