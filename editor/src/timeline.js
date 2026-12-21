@@ -1,11 +1,13 @@
 import {displayTime,secondsTime,timeLabel} from './time-units.js';
 import {moveFrame,putFrame,trs} from './animation.js';
 import {timePixels} from './editing.js';
-export function createTimeline({root,getState,edit,seek,select,enterKeyframe,notify}){
+export function createTimeline({root,getState,edit,seek,select,enterKeyframe,notify,addTrack}){
   let picked=null,clipboard=null,dragging=false;
   const tools=document.createElement('div');tools.className='frame-tools';
   tools.innerHTML='<label>选中帧时间 <input aria-label="选中帧时间" type="number" min="0" step="0.05"></label><button>移动帧</button><button>复制帧</button><button>粘贴到游标</button><button>删除选中帧</button>';
   const [move,copy,paste,remove]=tools.querySelectorAll('button'),input=tools.querySelector('input');
+  const add=document.createElement('button');
+  add.textContent='＋ 新增轨道';add.onclick=addTrack;tools.prepend(add);
   const rows=document.createElement('div');rows.className='track-rows';root.append(tools,rows);
   const current=()=>{const s=getState();return {...s,clip:s.model.animations?.[s.clipName]};};
   const frame=()=>{const s=current();return s.clip?.tracks[picked?.id]?.find(f=>Math.abs(f.time-picked.time)<.0001);};
@@ -21,6 +23,7 @@ export function createTimeline({root,getState,edit,seek,select,enterKeyframe,not
     input.value=picked?displayTime(picked.time,s.unit):'';input.max=displayTime(s.clip?.duration??120,s.unit);input.step=s.unit==='ticks'?1:.05;
     for(const b of [move,copy,remove])b.disabled=!picked||s.playing;
     input.disabled=!picked||s.playing;paste.disabled=!s.clip||!clipboard||s.playing;
+    add.disabled=!s.clip||s.playing;
     rows.replaceChildren();if(!s.clip){rows.textContent='新建动画，选择元素或组后记录关键帧。';return;}
     const px=Number(document.getElementById('timeline-zoom').value)||160;
     rows.style.setProperty('--time-width',timePixels(s.clip.duration,px)+'px');rows.style.setProperty('--second-width',px/(s.unit==='ticks'?20:1)+'px');
@@ -29,8 +32,9 @@ export function createTimeline({root,getState,edit,seek,select,enterKeyframe,not
     const interval=s.unit==='ticks'?(px<100?.5:.25):px<100?2:1;for(let t=0;t<=s.clip.duration;t+=interval){const tick=document.createElement('span');tick.textContent=timeLabel(t,s.unit);tick.style.left=timePixels(t,px)+'px';marks.append(tick);}
     const end=document.createElement('span');end.className='duration-mark';end.textContent=timeLabel(s.clip.duration,s.unit);end.style.left=timePixels(s.clip.duration,px)+'px';marks.append(end);ruler.append(marks);rows.append(ruler);
     for(const target of [...(s.model.groups??[]),...s.model.parts]){
+      if(!s.clip.tracks[target.id]?.length)continue;
       const row=document.createElement('div');row.className='element-track'+(target.id===s.selected?' active':'');
-      const name=document.createElement('button');name.className='track-label';name.textContent=(s.model.groups?.includes(target)?'▣ ':'')+target.id;name.title=target.id;name.onclick=()=>select(target.id);
+      const name=document.createElement('button');name.className='track-label';name.textContent=(s.model.groups?.includes(target)?'▣ ':'')+target.id;name.title=target.comment||target.id;name.onclick=()=>select(target.id);
       const lane=document.createElement('div');lane.className='frame-lane';lane.setAttribute('aria-label',target.id+' 关键帧轨道');
       const at=e=>Math.max(0,Math.min(s.clip.duration,(e.clientX-lane.getBoundingClientRect().left)/lane.clientWidth*s.clip.duration));
       lane.onclick=e=>{if(e.target===lane&&!s.playing){select(target.id);seek(Math.round(at(e)*20)/20);}};
@@ -52,6 +56,10 @@ export function createTimeline({root,getState,edit,seek,select,enterKeyframe,not
         lane.append(key);
       }
       row.append(name,lane);rows.append(row);
+    }
+    if(!s.clip.sounds?.length){
+      if(rows.childElementCount===1)rows.append('点击「新增轨道」选择部件、组或骨骼。');
+      rows.scrollLeft=scrollLeft;rows.scrollTop=scrollTop;return;
     }
     const soundRow=document.createElement('div');soundRow.className='element-track sound-track';
     const label=document.createElement('span');label.className='track-label';label.textContent='♪ 声音事件';

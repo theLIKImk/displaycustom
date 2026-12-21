@@ -51,6 +51,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
     private Messages messages;
     private PersistentModels storage;
     private SelfBodyVisibility selfBodyVisibility;
+    private ActionMenus actionMenus;
     private long tick;
     private int placedAnimationInterval;
     private int placedViewDistance;
@@ -90,6 +91,9 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         UUID deathSubject;
         boolean wasInvisible;
         boolean showModelToOwner=false;
+        boolean menuHidden;
+        final Object menuIdentity = new Object();
+        final Set<String> menuHiddenParts = new HashSet<>();
         final BoundEquipment equipment=new BoundEquipment();
         String activeItemSide;
         HurtPlayback hurt;
@@ -140,7 +144,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
             } catch (IOException e) {
                 getLogger().warning(msg(null, "log.archive", e.getMessage()));
             }
-            for (String name : List.of(DEFAULT_MODEL, "testdoll", "whale_girl")) {
+            for (String name : List.of(DEFAULT_MODEL, "testdoll", "whale_girl", "creeper_girl")) {
                 if (!Files.exists(modelDir.resolve(name + ".json"))) saveResource("models/" + name + ".json", false);
             }
             String pack = "resourcepacks/display-custom-colors-0.3.0.zip";
@@ -155,6 +159,8 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         Objects.requireNonNull(getCommand("dc")).setExecutor(this);
         Objects.requireNonNull(getCommand("dc")).setTabCompleter(this);
         getServer().getPluginManager().registerEvents(this, this);
+        actionMenus = new ActionMenus(this);
+        getServer().getPluginManager().registerEvents(actionMenus, this);
         poseWorker = Executors.newSingleThreadExecutor(task -> {
             Thread thread = new Thread(task, "DisplayCustom-Pose");
             thread.setDaemon(true);
@@ -201,7 +207,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
                     if (Files.size(file) > 2 * 1024 * 1024) throw Messages.failure("error.file.size");
                     Model m = Model.read(reader);
                     if (m == null) throw Messages.failure("error.file.empty");
-                    m.validate();
+                    if (m.actionMenu() != null) m.actionMenu().validateIconMaterials();
                     String id = file.getFileName().toString().replaceFirst("\\.json$", "");
                     if (!id.equals(m.name())) throw Messages.failure("error.file.name", id);
                     for (var p : m.parts()) {
@@ -255,6 +261,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
                     tell(sender, "command.pack");
                 }
                 case "modelinfo" -> { if(args.length!=2)throw Messages.failure("error.modelinfo.syntax");showModelInfo(sender,requireModel(args[1])); }
+                case "menu" -> openActionMenu(sender, args);
                 case "use" -> {
                     String target=UseRequest.target(args,sender instanceof Player,canUseOthers(sender));
                     Player player=target==null?(Player)sender:getServer().getPlayerExact(target);
@@ -356,10 +363,11 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
 
     private void help(CommandSender s) {
         tell(s,"command.help",msg(s,"plugin.name"));
+        if (allowed(s, "menu")) tell(s, "error.menu.syntax");
     }
     private static boolean allowed(CommandSender sender,String action){
         if(sender.hasPermission("displaycustom.admin"))return true;
-        return switch(action){case "help","pack","modelinfo","list"->sender.hasPermission("displaycustom.info");case "use","takeoff","showmemodel"->sender.hasPermission("displaycustom.use");case "debug"->sender.hasPermission("displaycustom.admin");case "spawn","remove","play","stop","clear","reload","itemtest"->sender.hasPermission("displaycustom."+action);default->false;};
+        return switch(action){case "help","pack","modelinfo","list"->sender.hasPermission("displaycustom.info");case "use","takeoff","showmemodel"->sender.hasPermission("displaycustom.use");case "debug"->sender.hasPermission("displaycustom.admin");case "menu","spawn","remove","play","stop","clear","reload","itemtest"->sender.hasPermission("displaycustom."+action);default->false;};
     }
     private static boolean canUseOthers(CommandSender sender){return sender.hasPermission("displaycustom.admin")||sender.hasPermission("displaycustom.use.others");}
     private PersistentModels.Placed record(String id,Instance i){Location l=i.origin;return new PersistentModels.Placed(id,i.model.name(),l.getWorld().getUID(),l.getX(),l.getY(),l.getZ(),l.getYaw(),l.getPitch(),i.headYaw,i.headPitch,i.animations.isEmpty()?null:i.animations.getFirst(),i.speed,i.playing);}
@@ -448,7 +456,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         boolean sneaking=owner.isSneaking();
         if(i.nametagSneaking==null||i.nametagSneaking!=sneaking||tick%10==0){
             for(Player viewer:getServer().getOnlinePlayers()){
-                boolean show=!sneaking&&(!viewer.getUniqueId().equals(i.owner)||i.showModelToOwner);
+                boolean show=!i.menuHidden&&!sneaking&&(!viewer.getUniqueId().equals(i.owner)||i.showModelToOwner);
                 if(show)viewer.showEntity(this,i.nametag);else viewer.hideEntity(this,i.nametag);
             }
             i.nametagSneaking=sneaking;
@@ -621,10 +629,10 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
     }
     /** The owner sees the vanilla body by default and can toggle the custom model. */
     private void applyOwnerVisibility(Instance i,Player player){
-        selfBodyVisibility.update(player,i.showModelToOwner||i.wasInvisible||player.hasPotionEffect(PotionEffectType.INVISIBILITY));
+        selfBodyVisibility.update(player,!i.menuHidden&&i.showModelToOwner||i.wasInvisible||player.hasPotionEffect(PotionEffectType.INVISIBILITY));
         if(i.showModelToOwner)for(Display entity:i.entities)player.showEntity(this,entity);
         else for(Display entity:i.entities)player.hideEntity(this,entity);
-        if(i.nametag!=null){if(i.showModelToOwner&&!player.isSneaking())player.showEntity(this,i.nametag);else player.hideEntity(this,i.nametag);}
+        if(i.nametag!=null){if(!i.menuHidden&&i.showModelToOwner&&!player.isSneaking())player.showEntity(this,i.nametag);else player.hideEntity(this,i.nametag);}
     }
     /** Restores body visibility after unbinding; keeps an existing invisibility potion effect hidden. */
     private void follow(Instance i,Player player){
@@ -699,6 +707,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
     }
     private Instance wornBy(Player player){return instances.get(worn.get(player.getUniqueId()));}
     private void startAction(Instance instance,Player player,String name,EquipmentSlot hand,String state){
+        if ("manual".equals(instance.actionState)) return;
         var action=clip(instance,name);
         if(action==null||hand==null||"sleep".equals(instance.state))return;
         if(!"use".equals(state)&&state.equals(instance.actionState)&&name.equals(instance.actionName)&&hand==instance.actionHand)return;
@@ -728,6 +737,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         if(released)instance.releaseGraceUntil=tick+2;
     }
     private void updateAction(Instance instance,Player player){
+        if ("manual".equals(instance.actionState)) return;
         boolean sleeping="sleep".equals(instance.state);
         instance.chargeSample=null;
         ItemStack activeItem=player.hasActiveItem()?player.getActiveItem():null;
@@ -863,6 +873,133 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         if(storage.placed.containsKey(id)){storage.placed.put(id,record(id,instance));saveState();}
     }
 
+    private void openActionMenu(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) throw Messages.failure("error.menu.player");
+        if (args.length > 3) throw Messages.failure("error.menu.syntax");
+        String id = worn.get(player.getUniqueId());
+        String mode = null;
+        if (args.length > 1) {
+            if ("dialog".equalsIgnoreCase(args[1]) || "chest".equalsIgnoreCase(args[1])) {
+                if (args.length != 2) throw Messages.failure("error.menu.syntax");
+                mode = args[1].toLowerCase(Locale.ROOT);
+            } else {
+                id = args[1];
+                if (args.length == 3) mode = args[2].toLowerCase(Locale.ROOT);
+            }
+        }
+        if (mode != null && !Set.of("dialog", "chest").contains(mode)) throw Messages.failure("error.menu.syntax");
+        Instance instance = instances.get(id);
+        if (instance == null) throw Messages.failure("error.menu.target");
+        var target = new ActionMenus.Target(id, instance.model, instance.menuIdentity);
+        if (!canUseMenu(player, target)) throw Messages.failure("error.menu.target");
+        if (instance.model.actionMenu() == null) throw Messages.failure("error.menu.missing");
+        actionMenus.open(player, target, mode);
+    }
+
+    boolean canUseMenu(Player player, ActionMenus.Target target) {
+        Instance instance = instances.get(target.id());
+        return allowed(player, "menu") && instance != null && instance.menuIdentity == target.identity()
+            && instance.removeAt == Long.MAX_VALUE
+            && (instance.owner == null ? allowed(player, "play") : instance.owner.equals(player.getUniqueId()));
+    }
+
+    Component menuMessage(Player player, String key, Object... values) {
+        return Component.text(msg(player, key, values));
+    }
+
+    boolean menuState(ActionMenus.Target target, ModelActionMenu.Condition condition) {
+        if (condition == null) return false;
+        var instance = instances.get(target.id());
+        if (instance == null) return false;
+        if (condition.modelVisible() != null && condition.modelVisible() == instance.menuHidden) return false;
+        if (condition.animation() != null && !(instance.action != null && condition.animation().equals(instance.actionName))
+            && !(instance.playing && instance.animations.contains(condition.animation()))) return false;
+        return condition.visible() == null || !instance.menuHidden
+            && menuParts(instance.model, condition.visible()).stream().anyMatch(id -> !instance.menuHiddenParts.contains(id));
+    }
+
+    void runMenuEvents(Player player, ActionMenus.Target target, List<ModelActionMenu.Event> events) {
+        if (!canUseMenu(player, target)) return;
+        Instance instance = instances.get(target.id());
+        boolean previouslyHidden = instance.menuHidden;
+        boolean visibilityChanged = false;
+        try {
+            for (var event : events) {
+                switch (event.type()) {
+                    case "play" -> {
+                        double speed = event.speed() == null ? 1 : event.speed();
+                        if (instance.owner == null) playPlaced(target.id(), instance, event.animation(), speed);
+                        else {
+                            beginBlend(instance);
+                            instance.action = clip(instance, event.animation());
+                            instance.actionName = event.animation();
+                            instance.actionState = "manual";
+                            instance.actionHand = null;
+                            instance.actionStart = tick;
+                            instance.actionSpeed = speed;
+                            instance.actionPreviousSoundTime = -.000001;
+                            instance.chargeSample = null;
+                            instance.poseRevision++;
+                        }
+                    }
+                    case "stop" -> {
+                        if (instance.owner == null) stopPlaced(target.id(), instance);
+                        else if ("manual".equals(instance.actionState)) {
+                            beginBlend(instance);
+                            instance.action = null;
+                            instance.actionState = null;
+                        }
+                    }
+                    case "outfit" -> {
+                        setMenuParts(instance, event.hide(), true);
+                        setMenuParts(instance, event.show(), false);
+                        visibilityChanged = true;
+                    }
+                    default -> {
+                        if (event.target() == null)
+                            instance.menuHidden = "toggle".equals(event.type()) ? !instance.menuHidden : "hide".equals(event.type());
+                        else {
+                            var parts = menuParts(instance.model, event.target());
+                            boolean hide = "hide".equals(event.type())
+                                || "toggle".equals(event.type()) && !instance.menuHiddenParts.containsAll(parts);
+                            if (hide) instance.menuHiddenParts.addAll(parts);
+                            else instance.menuHiddenParts.removeAll(parts);
+                        }
+                        visibilityChanged = true;
+                    }
+                }
+            }
+        } catch (IllegalArgumentException error) {
+            tell(player, "command.failed", messages.error(locale(player), error));
+        }
+        if (visibilityChanged && instance.displayedPose != null) applyPose(instance, instance.displayedPose);
+        if (instance.owner != null && previouslyHidden != instance.menuHidden) {
+            if (instance.menuHidden) restoreWearer(instance);
+            else {
+                player.setInvisible(true);
+                instance.equipment.hide(player, getServer().getOnlinePlayers(), true);
+            }
+            applyOwnerVisibility(instance, player);
+            instance.nametagSneaking = null;
+            updateNametag(instance);
+        }
+    }
+
+    private static void setMenuParts(Instance instance, List<String> targets, boolean hide) {
+        if (targets == null) return;
+        for (String target : targets) {
+            var parts = menuParts(instance.model, target);
+            if (hide) instance.menuHiddenParts.addAll(parts);
+            else instance.menuHiddenParts.removeAll(parts);
+        }
+    }
+
+    private static List<String> menuParts(Model model, String target) {
+        var groups = model.groups() == null ? List.<Model.Group>of() : model.groups();
+        return model.parts().stream().filter(part -> part.id().equals(target) || under(groups, part.group(), target))
+            .map(Model.Part::id).toList();
+    }
+
     private final class ModelService implements DisplayCustomService {
         private void requirePrimaryThread(){
             if(!isEnabled()||!Bukkit.isPrimaryThread())throw new IllegalStateException("DisplayCustom API requires the enabled plugin on the primary server thread.");
@@ -924,6 +1061,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         String id;
         do { id = UUID.randomUUID().toString().substring(0, 8); } while (instances.containsKey(id)||storage!=null&&storage.placed.containsKey(id));
         Instance instance = new Instance(model, poseSamplers.computeIfAbsent(model, Model.PoseSampler::new));
+        if (model.actionMenu() != null) setMenuParts(instance, model.actionMenu().initiallyHidden(), true);
         instance.startTick = tick; instance.origin=origin.clone();instance.headYaw=headYaw;instance.headPitch=headPitch;
         try {
             if (!canSleep || placedViewDistance == 0 || hasViewer(origin, placedViewDistance)) {
@@ -942,23 +1080,24 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
             if (part.entityType().equals("block")) {
                 entity = origin.getWorld().spawn(origin, BlockDisplay.class, d -> {
                     d.setBlock(Objects.requireNonNull(Material.matchMaterial(part.material())).createBlockData());
-                    configureDisplay(d);
+                    configureDisplay(d, part);
                 });
             } else if (part.entityType().equals("item")) {
                 ItemStack item = customItem(part);
                 entity = origin.getWorld().spawn(origin, ItemDisplay.class, d -> {
                     d.setItemDisplayTransform(part.heldItem()==null?ItemDisplay.ItemDisplayTransform.NONE:HeldItemVisuals.context(part.heldItem().equals("left")));
                     d.setItemStack(part.heldItem()==null?item:new ItemStack(Material.AIR));
-                    configureDisplay(d);
+                    configureDisplay(d, part);
                 });
             } else {
-                entity = origin.getWorld().spawn(origin, TextDisplay.class, this::configureDisplay);
+                entity = origin.getWorld().spawn(origin, TextDisplay.class, d -> configureDisplay(d, part));
             }
             instance.entities.add(entity);
         }
     }
-    private void configureDisplay(Display display) {
+    private void configureDisplay(Display display, Model.Part part) {
         display.setPersistent(false); display.setInvulnerable(true);
+        if (part.isEmissive()) display.setBrightness(new Display.Brightness(15, 15));
         display.setInterpolationDuration(1); display.setViewRange(1);
         display.setTeleportDuration(1);
     }
@@ -981,6 +1120,10 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
                     String replacement=spawnModel(i.model,origin,PlayerAnimation.relativeYaw(player.getYaw(),origin.getYaw()),player.getPitch());
                     Instance next=instances.get(replacement);next.owner=i.owner;next.wasInvisible=i.wasInvisible;next.showModelToOwner=i.showModelToOwner;next.previousLocation=player.getLocation();
                     next.hurt=i.hurt;
+                    next.menuHidden = i.menuHidden;
+                    next.menuHiddenParts.clear();
+                    next.menuHiddenParts.addAll(i.menuHiddenParts);
+                    applyPose(next, next.displayedPose);
                     i.remove();instances.remove(entry.getKey());worn.put(next.owner,replacement);i=next;
                     attachNametag(i,player);
                     applyOwnerVisibility(i,player);
@@ -988,8 +1131,10 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
                 follow(i,player);
                 updateAction(i,player);
                 syncHeldItems(i,player);
-                selfBodyVisibility.update(player,i.showModelToOwner||i.wasInvisible||player.hasPotionEffect(PotionEffectType.INVISIBILITY));
-                i.equipment.hide(player,getServer().getOnlinePlayers(),tick%10==0);
+                if (!i.menuHidden) {
+                    selfBodyVisibility.update(player,i.showModelToOwner||i.wasInvisible||player.hasPotionEffect(PotionEffectType.INVISIBILITY));
+                    i.equipment.hide(player,getServer().getOnlinePlayers(),tick%10==0);
+                }
             }else{
                 if (visibilityBudget > 0 && i.removeAt == Long.MAX_VALUE
                     && (placedViewDistance > 0 || i.entities.isEmpty())
@@ -1223,6 +1368,8 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
             var part = i.model.parts().get(n);
             var value = pose.parts[n];
             var state = value.motion();
+            if (state.visible() && (i.menuHidden || i.menuHiddenParts.contains(part.id())))
+                state = new Model.MotionState(false, state.step(), state.stepSegments());
             boolean snap = state.snapFrom(i.motionValues[n]);
             i.motionValues[n] = state;
             Matrix4f matrix = value.matrix();
@@ -1298,13 +1445,23 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         debugEnabled=false;debugPanels.values().forEach(DebugPanel::remove);debugPanels.clear();
     }
     @Override public List<String> onTabComplete(CommandSender s, Command c, String alias, String[] a) {
-        Collection<String> choices = a.length == 1 ? List.of("spawn", "itemtest", "pack", "modelinfo", "use", "takeoff", "showmemodel", "debug", "list", "reload", "play", "stop", "remove", "clear")
+        Collection<String> choices = a.length == 1 ? List.of("spawn", "itemtest", "pack", "modelinfo", "use", "menu", "takeoff", "showmemodel", "debug", "list", "reload", "play", "stop", "remove", "clear")
             : a.length == 2 ? (a[0].equalsIgnoreCase("debug") ? List.of("playerstatus") : List.of("spawn", "itemtest", "modelinfo", "use").contains(a[0].toLowerCase(Locale.ROOT)) ? models.keySet() : List.of("play", "stop", "remove").contains(a[0].toLowerCase(Locale.ROOT)) ? instances.keySet() : List.of()) : List.of();
         if(a.length == 3 && a[0].equalsIgnoreCase("play")) {
             var instance = instances.get(a[1]);
             if(instance != null && instance.model.animations() != null)choices = instance.model.animations().keySet();
         }
         if(a.length==4 && a[0].equalsIgnoreCase("play"))choices=List.of("0.5","1","2");
+        if (a.length >= 2 && a.length <= 3 && a[0].equalsIgnoreCase("menu")) {
+            var menuChoices = new ArrayList<>(List.of("chest", "dialog"));
+            if (a.length == 2 && s instanceof Player player && allowed(player, "play")) {
+                instances.forEach((id, instance) -> {
+                    if (instance.owner == null && instance.model.actionMenu() != null && instance.removeAt == Long.MAX_VALUE)
+                        menuChoices.add(id);
+                });
+            }
+            choices = menuChoices;
+        }
         if(a.length==3&&a[0].equalsIgnoreCase("use")&&canUseOthers(s))choices=getServer().getOnlinePlayers().stream().filter(p->!(s instanceof Player viewer)||viewer.canSee(p)).map(Player::getName).toList();
         String prefix = a.length > 0 ? a[a.length - 1].toLowerCase(Locale.ROOT) : "";
         if(a.length>1&&!allowed(s,a[0].toLowerCase(Locale.ROOT)))return List.of();

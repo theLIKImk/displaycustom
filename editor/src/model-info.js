@@ -14,3 +14,8 @@ export function validateTags(tags,allowed,max=allowed.length){
  if(!Array.isArray(tags)||tags.length>max||new Set(tags).size!==tags.length||tags.some(t=>typeof t!=='string'||!allowed.includes(t)))throw Error('标签无效或重复；允许：'+allowed.join(', '));
  return [...tags];
 }
+export function commentFields(value) {
+  if (value == null || value === '') return {};
+  if (typeof value !== 'string' || value.length > 1000) throw Error('注释需为不超过 1000 字符的文本');
+  return {comment: value};
+}

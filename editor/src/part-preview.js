@@ -37,5 +37,11 @@ function itemMesh(material){
 }
 export function createPartMesh(part,boxGeometry){
   const type=displayType(part);if(type==='text')return textMesh(part);if(type==='item'&&!part.itemModel)return itemMesh(part.itemMaterial||'PAPER');
-  const glass=type==='block'&&part.material==='GLASS';return new THREE.Mesh(boxGeometry,new THREE.MeshStandardMaterial({color:partColor(part),roughness:.8,metalness:.02,transparent:glass,opacity:glass?.45:1,wireframe:type==='item'&&!keyColor(part.itemModel)}));
+  const glass = type === 'block' && part.material === 'GLASS';
+  const appearance = {color: partColor(part), transparent: glass, opacity: glass ? .45 : 1,
+    wireframe: type === 'item' && !keyColor(part.itemModel)};
+  const material = part.emissive
+    ? new THREE.MeshBasicMaterial({...appearance, toneMapped: false})
+    : new THREE.MeshStandardMaterial({...appearance, roughness: .8, metalness: .02});
+  return new THREE.Mesh(boxGeometry, material);
 }

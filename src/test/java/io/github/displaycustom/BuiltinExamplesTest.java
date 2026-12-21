@@ -20,7 +20,7 @@ class BuiltinExamplesTest {
                 resources.add(entry.getName());
             }
         }
-        for (String name : List.of("pelican_bicycle", "testdoll", "whale_girl")) {
+        for (String name : List.of("pelican_bicycle", "testdoll", "whale_girl", "creeper_girl")) {
             try (var reader = new InputStreamReader(
                     getClass().getResourceAsStream("/models/" + name + ".json"), StandardCharsets.UTF_8)) {
                 var model = Model.read(reader).validate();

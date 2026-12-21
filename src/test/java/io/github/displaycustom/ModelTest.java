@@ -10,6 +10,17 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ModelTest {
+    @Test void nestedActionMenuValidatesAnimationAndOutfitReferences() throws Exception {
+        String source = java.nio.file.Files.readString(java.nio.file.Path.of("src/test/resources/fixtures/action_menu_demo.json"));
+        var menu = Model.read(new java.io.StringReader(source)).actionMenu();
+        assertEquals(3, menu.pageSize());
+        assertEquals("dialog", menu.mode());
+        assertEquals("play", menu.entries().getFirst().entries().get(1).entries().getFirst().events().getFirst().type());
+        assertEquals(List.of("gold_coat"), menu.initiallyHidden());
+        assertThrows(IllegalArgumentException.class, () -> Model.read(new java.io.StringReader(source.replace("\"version\": 12", "\"version\": 11"))));
+        assertThrows(IllegalArgumentException.class, () -> Model.read(new java.io.StringReader(source.replace("\"animation\":\"dance\"", "\"animation\":\"missing\""))));
+        assertThrows(IllegalArgumentException.class, () -> Model.read(new java.io.StringReader(source.replace("\"show\":[\"blue_coat\"]", "\"show\":[\"missing\"]"))));
+    }
     private Model demo() {
         return new Gson().fromJson(new InputStreamReader(getClass().getResourceAsStream("/fixtures/demo.json"), StandardCharsets.UTF_8), Model.class).validate();
     }

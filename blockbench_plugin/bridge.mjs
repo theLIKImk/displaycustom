@@ -59,7 +59,7 @@ export function importProject(input){
       return [id,{keys,events}];
     }))};
   });
-  return {name:model.name,info:model.info,version:model.version,playback:model.playback,nodes,animations};
+  return {name:model.name,info:model.info,version:model.version,playback:model.playback,actionMenu:model.actionMenu,nodes,animations};
 }
 
 function sample(keys,time,fallback){
@@ -155,7 +155,7 @@ export function exportProject(project){
   }
   const version=Math.max(project.version??7,5);
   const playback=project.playback?.animations.filter(name=>Object.hasOwn(animations,name));
-  const result=validateModel({version,name:project.name,info:project.info,parts,groups,animations,
+  const result=validateModel({version,name:project.name,info:project.info,actionMenu:project.actionMenu,parts,groups,animations,
     ...(playback?.length?{playback:{animations:playback}}:{})});
   if(new TextEncoder().encode(JSON.stringify(result)).length>extent)throw Error('导出的模型超过 2 MiB。');
   return result;

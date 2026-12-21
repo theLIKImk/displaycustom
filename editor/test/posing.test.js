@@ -39,3 +39,28 @@ test('humanoid fixture has valid connected limbs and an independently playable w
  for(const p of m.parts)assert.ok(nodeMatrix(m,p,[],0).elements.every(Number.isFinite));
  assert.equal(m.animations.turn.tracks.rig.at(-1).rotation[1],360);
 });
+
+test('hierarchy search finds collapsed descendants without changing folds',()=>{
+ const m={groups:[{id:'Root'},{id:'arm',group:'Root'}],parts:[{id:'ArmTip',group:'arm'},{id:'leg'}]};
+ const closed=new Set(['Root']);
+ assert.deepEqual(hierarchyNodes(m,closed,' ARM ').map(r=>[r.node.id,r.depth]),[['arm',1],['ArmTip',2]]);
+ assert.deepEqual(hierarchyNodes(m,closed,'missing'),[]);
+ assert.deepEqual(hierarchyNodes(m,closed,' ').map(r=>r.node.id),['Root','leg']);
+});
+
+test('comments survive workspace reload and search on groups, parts and clips',()=>{
+ const m=validateModel({version:5,name:'test',
+   groups:[{...node('arm'),kind:'bone',comment:'关节'}],
+   parts:[{...node('cube'),group:'arm',comment:'手掌'}],
+   animations:{wave:{duration:1,loop:true,tracks:{},comment:'招手'}}
+ });
+ const doc=makeDocument(m);
+ const restored=decodeWorkspace(encodeWorkspace([doc],doc.id),validateModel).documents[0].model;
+ assert.equal(restored.animations.wave.comment,'招手');
+ assert.equal(hierarchyNodes(restored,[],'关节')[0].node.id,'arm');
+ assert.equal(hierarchyNodes(restored,['arm'],'手掌')[0].node.id,'cube');
+ restored.parts[0].comment='';
+ assert.ok(!Object.hasOwn(validateModel(restored).parts[0],'comment'));
+ restored.groups[0].comment='a'.repeat(1001);
+ assert.throws(()=>validateModel(restored),/注释/);
+});

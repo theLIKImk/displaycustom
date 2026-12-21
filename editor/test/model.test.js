@@ -4,6 +4,14 @@ import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 import {validateModel,pose,MAX_PARTS} from '../src/model.js';
 const demo=JSON.parse(readFileSync(new URL('../../src/test/resources/fixtures/demo.json',import.meta.url),'utf8'));
+test('nested action menus survive editor import and reject stale target references', () => {
+  const raw = JSON.parse(readFileSync(new URL('../../src/test/resources/fixtures/action_menu_demo.json', import.meta.url), 'utf8'));
+  assert.deepEqual(validateModel(raw).actionMenu, raw.actionMenu);
+  raw.version = 11;
+  assert.equal(validateModel(raw).version, 12);
+  raw.actionMenu.entries[0].entries[0].events[0].animation = 'missing';
+  assert.throws(() => validateModel(raw), /动作菜单/);
+});
 
 test('expanded part limit accepts 129 and 1024 parts and rejects 1025',()=>{
   const large=count=>({...structuredClone(demo),parts:Array.from({length:count},(_,i)=>({...structuredClone(demo.parts[0]),id:'piece_'+i}))});
@@ -16,10 +24,25 @@ test('bundled model survives editor export and import without losing data',()=>{
   assert.deepEqual(validateModel(JSON.parse(JSON.stringify(validateModel(demo)))),demo);
 });
 test('invalid imports fail atomically, including duplicated IDs and non-finite geometry',()=>{
-  for(const mutate of [m=>m.parts.push({...m.parts[0]}),m=>m.parts[0].scale[0]=0,m=>m.parts[0].position[2]=NaN,m=>m.name='../escape',m=>m.parts[0].material='constructor',m=>m.version=11]){
+  for(const mutate of [m=>m.parts.push({...m.parts[0]}),m=>m.parts[0].scale[0]=0,m=>m.parts[0].position[2]=NaN,m=>m.name='../escape',m=>m.parts[0].material='constructor',m=>m.version=13]){
     const copy=structuredClone(demo);mutate(copy);assert.throws(()=>validateModel(copy));
   }
   assert.equal(demo.parts[0].scale[0],.78);
+});
+test('only emissive parts export the v11 switch and use an unlit preview material', async () => {
+  const {createPartMesh} = await import('../src/part-preview.js');
+  const draft = structuredClone(demo);
+  draft.parts[0].emissive = true;
+  const model = validateModel(draft);
+  assert.equal(model.version, 11);
+  const [lit, plain] = validateModel(JSON.parse(JSON.stringify(model))).parts;
+  assert.equal(lit.emissive, true);
+  assert.equal(plain.emissive, undefined);
+  const geometry = new THREE.BoxGeometry();
+  assert.ok(createPartMesh(lit, geometry).material.isMeshBasicMaterial);
+  assert.ok(createPartMesh(plain, geometry).material.isMeshStandardMaterial);
+  draft.parts[0].emissive = 'true';
+  assert.throws(() => validateModel(draft), /布尔值/);
 });
 test('physics settings upgrade the model to v10 and survive export', () => {
   const draft = structuredClone(demo);

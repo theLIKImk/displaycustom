@@ -8,6 +8,20 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DisplayTypesTest {
+    @Test void emissiveIsOptInAndRequiresV11() {
+        String json = """
+            {"version":%d,"name":"glow","parts":[
+              {"id":"lit","position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1],"emissive":%s},
+              {"id":"plain","position":[1,0,0],"rotation":[0,0,0],"scale":[1,1,1]}
+            ]}
+            """;
+        var model = Model.read(new StringReader(json.formatted(11, "true")));
+        assertTrue(model.parts().getFirst().isEmissive());
+        assertFalse(model.parts().getLast().isEmissive());
+        assertFalse(Model.read(new StringReader(json.formatted(10, "false"))).parts().getFirst().isEmissive());
+        assertThrows(IllegalArgumentException.class, () -> Model.read(new StringReader(json.formatted(10, "true"))));
+        assertThrows(IllegalArgumentException.class, () -> Model.read(new StringReader(json.formatted(11, "\"true\""))));
+    }
     private Model demo(){return Model.read(new InputStreamReader(getClass().getResourceAsStream("/fixtures/display_types_demo.json"),StandardCharsets.UTF_8));}
     @Test void mixedTypesLoadWithoutResourceKeysForVanillaItemsOrText(){
         Model m=demo();

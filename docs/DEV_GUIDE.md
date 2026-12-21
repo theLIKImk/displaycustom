@@ -1,0 +1,92 @@
+# Display Custom 开发手册
+
+适用插件 **0.2**、网页编辑器 **0.11.1**、Paper **26.3**、Java **25**。支持模型 JSON **v1–v12**。本文汇总当前行为，旧版本细节与实现依据见文末。
+
+## 安装、验证与构建
+
+1. 停服，移出旧版 Display Custom JAR，安装 `display-custom-0.2.jar` 后重启。
+2. 将 `<name>.json` 放进 `plugins/DisplayCustom/models/`。客户端手动启用对应资源包。资源预览则在编辑器内单独导入 ZIP。
+3. 执行 `/dc reload`，确认输出包含 `自定义展示实体 0.2 · JSON v1–12`。已有实例持有旧定义，重新生成或绑定后才能看到改动。
+4. 用 `/dc modelinfo <模型名>` 核对动画、标签、物品规则和握点。用 `/dc spawn <模型名>` 测试放置动画，或用 `/dc use <模型名>` 测试玩家状态。
+
+服务端启动时安装内置范例 `pelican_bicycle`、`testdoll` 和 `whale_girl`。`/dc spawn` 默认生成鹈鹕骑车，展示实体采用客户端环境光。升级时，与旧版原件一致的范例会移到插件数据目录的 `retired-examples/`，管理员修改过的文件继续留在 `models/`。
+
+网页编辑器需 Node.js 22+，双击 `start-editor.cmd`，默认只监听 `127.0.2:4173`。开发构建运行根目录的 `./build.ps1`（JDK 25、Maven 3.9+、Node.js 22+）。插件用 Maven 测试，编辑器在 `editor/` 运行 `npm test` 和 `npm run build`。Blender 桥接验证单独运行。最近构建记录为 51 项 Java 测试、62 项编辑器测试，游戏内画面与联机交互仍需实测。
+
+也可用 Blockbench 编辑骨骼和关键帧，并保存 `.bbmodel` 工程。构建会把桥接插件加入测试包。[Blockbench 安装与导出说明](blockbench-bridge.md)。
+
+## 命令与权限
+
+以下权限省略统一前缀 `displaycustom.`。默认开放 `info`，其余操作需 OP 或相应权限。
+
+| 命令 | 权限 | 行为 |
+| --- | --- | --- |
+| `/dc help`、`pack`、`list`、`modelinfo <模型名>` | `info` | 帮助、资源包说明、实例与模型信息 |
+| `/dc spawn [模型名]` | `spawn` | 在玩家位置按身体水平朝向生成 |
+| `/dc use <模型名> [玩家]` | `use`；指定玩家再需 `use.others` | 绑定自己或在线玩家。控制台必须指定完整玩家名 |
+| `/dc takeoff`、`/dc showmemodel` | `use` | 卸载自身模型或切换自见模式 |
+| `/dc play <实例ID> <动画名> <倍速>`、`/dc stop <实例ID>` | `play` / `stop` | 手动播放或停止放置实例。倍速 0.05–20 |
+| `/dc remove <实例ID>`、`/dc clear` | `remove` / `clear` | 删除指定实例或全部模型、绑定记录 |
+| `/dc reload`、`/dc itemtest [模型名]` | `reload` / `itemtest` | 重读模型与配置，或获取材质测试物品 |
+| `/dc debug playerstatus` | `admin` | 全局切换调试面板，显示其归属玩家的状态及动画 |
+
+调试面板对其他玩家可见，本人看不到自己的面板。它显示基础与并行动画，独占时只显示独占动画，死亡期间可显示死亡动画。文字每 tick 检查、变化时更新，面板位置约每 10 tick 刷新。
+
+## 模型协议速查
+
+顶层使用 `version`、`name`、`parts`，可选 `groups`、`animations`、`info`。文件用 UTF-8，文件名和 `name` 一致，匹配 `[a-z0-9_-]{1,48}`。部件和组的 ID 在模型内共用唯一命名空间。设计坐标 Y 向上、脚底 Y=0、正面 +Z，单位为方块。
+
+| 内容 | 当前约定 |
+| --- | --- |
+| 部件 | `block`、`item`、`text` 对应三种展示实体。物品通过 `itemMaterial` 指定载体，`itemModel` 指向客户端资源。文字可设置颜色、透明度、背景和排版 |
+| 组和骨骼 | `group` 指向父节点。可嵌套，支持独立支点。`kind:"bone"` 的 `length` 用于可视骨架和编辑器 IK |
+| 姿态 | `position`、`rotation`、`scale` 均为三轴绝对局部值。旋转以度计，顺序为 `Rx × Ry × Rz`，缩放必须为正。方块由运行时补偿原生角点，物品使用资源锚点 |
+| 动画 | 每段有 `duration`、`loop`、`tracks`。按秒记录，20 tick 为 1 秒。同轨时间递增。支持逐轴线性、定格、显隐、文字样式变化和声音事件 |
+| 元信息和标签 | `info` 保存显示名、作者、描述、联系方式和版权。部位标签为 `body/head/arm/leg/foot`，玩家状态标签写在动画上 |
+| v8 物品绑定 | 动画 `itemUse` 定义状态与匹配项。物品部件 `heldItem:"left"` 或 `"right"` 定义握点 |
+| v9 并行和长矛 | 动画 `parallel` 控制叠加或独占。非循环蓄力可设 `itemUse.timing:"kinetic"` |
+
+编辑器限制为 1024 部件、32 组或骨骼、32 段动画，首段 `hurt` 不占额度、每段 128 个声音事件、每轨 128 帧、全模型 4096 帧。导入及服务端模型文件上限 2 MiB。服务器在 `config.yml` 的 `limits` 中调整部件、普通动画、声音、每轨帧数和实例预算，`-1` 取消相应限制。全模型帧数默认是 `32 × 128 = 4096`，服务器按普通动画与每轨上限派生。默认实例预算 32，展示实体总量默认不限。
+
+`hurt` 是 v9 受伤事件标签。动画使用 `"tags":["hurt"], "loop":false, "parallel":true`。实际受到伤害时播放一次，只覆盖有关键帧的目标。再次受伤会从头播放，跑步、蓄力等动画继续走各自的时间轴。编辑器可在「动画触发」对话框中通过「＋ 受伤动画」新建。
+
+## 运行时与动画选择
+
+- **玩家绑定**按睡眠、乘坐、飞行、游泳、攀爬、跳跃或下落、潜行、地面移动、站立的顺序判定。优先取匹配标签，再找同名动画。常用回退包括跑步到行走、下落到跳跃，最后尝试 `stand` 或 `idle`。身体使用连续水平朝向，最外层 `head` 节点叠加相对视角。睡眠按床尾与床向定位。
+- **物品动作**只匹配模型中的 `itemUse` 规则。状态为握持 `hold`、持续使用 `charge`、一次使用 `use`。优先匹配自定义 `minecraft:item_model`、原版物品 ID、类别（如 `#bow`、`#spear`）和 `*`。举盾与拉弓属于持续使用，发射、投掷、抛竿和鞘翅助推走相应游戏事件。左手可镜像 `left_`、`right_` 骨骼。
+- **并行动画**设 `parallel:true` 时只接管有轨道的节点，基础动画继续驱动其余节点。设 `false` 时独占模型，未记录节点取默认姿态。放置实例可先播放基础动画，再用 `/dc play` 叠加一层并行动画。停止会清除两层，重启只恢复基础动画。省略开关的旧物品动作沿用并行行为。
+- **长矛与死亡**。长矛三段姿势按物品的 `kinetic_weapon` 有效窗口采样，松手或超时退出。绑定模型提供同名 `death` 动画时，死亡位置播放一次后清理，重生恢复绑定。
+- **显示与持久化**。绑定者默认看见原版身体，自定义模型对本人隐藏。`showmemodel` 切换本人视角。其他玩家看到模型与模型握点上的真实物品，本体仍保留攻击判定。名牌跟随当前可见部件的高度，可穿透方块，潜行时隐藏。世界或区块加载后按 `instances.json` 恢复放置实例，回服或重生时恢复绑定。备份时同时保存模型文件和 `instances.json`。
+
+## 编辑工作流
+
+1. 导入模型 JSON。模型使用专用贴图时，载入同一模型包内的 `resourcepack.zip`。
+2. 在元素树组织组和骨骼，用基础姿态模式调整默认位置。在关键帧模式制作动作。IK 在编辑器求解并写入姿态，服务端读取结果。
+3. 打开「动画触发」，在对话框中选择动画并设置玩家状态标签、并行选项与物品规则。动画下拉框会列出已有的物品绑定。状态标签可跨动画重复设置，编辑器会警告并标出游戏优先使用的动画。物品握点在部件属性设置，每侧一个，通常挂到对应前臂。
+4. 检查正面、侧面、背面和动作首尾。导出 JSON 或含模型及贴图依赖的资源测试包。浏览器自动保存模型，但导入的资源需要在新会话重新载入。
+
+Paper 端负责动画、绑定与实体。客户端从资源包加载贴图和原生模型。公共颜色包提供 4096 色及 16 个别名；专用角色资源应使用独立命名空间，包内包含 `items/` 定义、`models/` 模型与 `textures/item/` 贴图。Blender Bridge 0.1.1 面向 v1 刚性长方体与动作烘焙。带角色贴图、状态和物品绑定的 v9 文件使用网页编辑器。
+
+## 排错
+
+| 现象 | 检查 |
+| --- | --- |
+| JSON v9 被拒，提示最高 v8 | 看启动日志或 `/dc reload` 的版本行，停服替换旧 JAR 后重启 |
+| 动画数或部件数超限 | 看旧 `config.yml` 的显式值。女仆 v9 模型需要 130 部件、32 动画的额度 |
+| 加载后仍显示旧姿态 | 用 `/dc modelinfo` 确认模型已加载，再重新 `spawn` 或 `use` |
+| 物品规则空白 | 确认模型 JSON 中确有 `itemUse`，导入新版文件后在「动画触发」对话框选中对应动画 |
+| 游戏里有肤色却没有五官 | 核对资源包优先级和面朝向。26.3 会把 ItemDisplay 的物品绕 Y 轴转 180°，本项目在源资源模型层补偿。编辑器用独立子矩阵模拟客户端旋转 |
+| 浏览器脸部贴图或 UV 裁剪上下颠倒 | 检查 `ImageBitmap` 解码方向。使用新版编辑器，刷新页面并重新导入资源包 |
+
+## 源码与详细说明
+
+| 要改的内容 | 入口 |
+| --- | --- |
+| 命令、绑定、调度、调试面板 | `DisplayCustomPlugin.java` |
+| 模型校验、骨骼与插值 | `Model.java`、`ModelLimits.java` |
+| 状态、物品规则与长矛 | `PlayerAnimation.java`、`ItemAction.java`、`KineticCharge.java` |
+| 持久化和可见性 | `PersistentModels.java`、`SelfBodyVisibility.java`、`BoundEquipment.java` |
+| 编辑器模型、规则、贴图 | `editor/src/model.js`、`animation.js`、`model-info-panel.js`、`resource-preview.js` |
+| 女仆模型与动作生成 | `scripts/adapt-deepseek-player.mjs`、`scripts/deepseek-item-actions.mjs` |
+
+详细格式、矩阵及历史变更见 [技术文档](TECHNICAL.md)。委托其他 AI 建模时提供 [AI 建模规范](AI_MODEL_SPEC.md)，并同时提供本文的 v9 约定。另见 [Blender 桥接](blender-bridge.md)、[开发演进](DEV_HISTORY.md) 和 [YSM 女仆造型记录](../models/deepseek_ysm-v3-changes.md)。

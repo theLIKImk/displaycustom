@@ -1,8 +1,8 @@
 # Blockbench Bridge 0.1.0
 
-[建模标签基准](https://github.com/theLIKImk/displaycustom/blob/main/docs/MODEL_TAGS.md)
+适用 Blockbench 5.x 和 Display Custom 0.2。桥接读写 Display Custom JSON v1–v12。插件文件名为 `display_custom_bridge.js`。
 
-适用 Blockbench 5.x 和 Display Custom 0.0.1。桥接读写 Display Custom JSON v1–v10。插件文件名为 `display_custom_bridge.js`。
+在「编辑 → Display Custom 属性」的「动作菜单 JSON」中配置组层级、按钮样式和事件。[动作菜单协议](AI_MODEL_SPEC.md#15-json-v12-动作菜单)
 
 ## 安装与使用
 
@@ -14,7 +14,7 @@
 
 导入和导出都复用网页编辑器的协议校验。导入模型的状态标签、物品规则、握点、声音及非姿态关键帧数据会随工程保存。已有的文字与显隐关键帧会保留在原时间点。需要编辑这些事件时，用 Display Studio 的逐元素时间轴。
 
-组和骨骼支持 v10 的 `physics` 字段。Blockbench 可用「编辑 → Display Custom 属性」编辑该字段，Display Studio 可调整参数和预览摆动。[骨骼摆动物理](MODEL_TAGS.md#7-骨骼摆动物理)
+给组或骨骼添加惯性摆动时，选中节点，在「编辑 → Display Custom 属性」的节点 JSON 中添加 `"physics":{"frequency":2.5,"damping":0.7,"response":4,"maxAngle":15}`。导出会升级到 v10。摆动可在网页编辑器或游戏中查看，参数范围见 [建模规范](AI_MODEL_SPEC.md#13-json-v10-骨骼摆动物理)。
 
 ## 支持范围
 

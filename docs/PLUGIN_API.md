@@ -1,4 +1,4 @@
-# 自定义展示实体 · Paper API 0.0.1
+# 自定义展示实体 · Paper API 0.2
 
 其他 Paper 插件可以通过 Bukkit 的 `ServicesManager` 获取 `io.github.displaycustom.api.DisplayCustomService`。服务在 DisplayCustom 启用后注册，停用时注销。
 
@@ -16,7 +16,7 @@ depend: [DisplayCustom]
 <dependency>
   <groupId>io.github.displaycustom</groupId>
   <artifactId>display-custom</artifactId>
-  <version>0.0.1</version>
+  <version>0.2</version>
   <scope>provided</scope>
 </dependency>
 ```

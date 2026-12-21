@@ -1,0 +1,94 @@
+{
+  "version": 12,
+  "name": "action_menu_demo",
+  "parts": [
+    {"id":"body","material":"WHITE_CONCRETE","group":"rig","position":[0,0.96,0],"rotation":[0,0,0],"scale":[0.48,0.6,0.32]},
+    {"id":"head","material":"LIGHT_BLUE_CONCRETE","group":"rig","position":[0,1.54,0],"rotation":[0,0,0],"scale":[0.44,0.44,0.4]},
+    {"id":"left_boot","material":"GRAY_CONCRETE","group":"rig","position":[0.14,0.25,0],"rotation":[0,0,0],"scale":[0.23,0.5,0.24]},
+    {"id":"right_boot","material":"GRAY_CONCRETE","group":"rig","position":[-0.14,0.25,0],"rotation":[0,0,0],"scale":[0.23,0.5,0.24]},
+    {"id":"blue_coat","material":"CYAN_CONCRETE","group":"rig","position":[0,0.96,0],"rotation":[0,0,0],"scale":[0.51,0.37,0.35]},
+    {"id":"gold_coat","material":"GOLD_BLOCK","group":"rig","position":[0,0.96,0],"rotation":[0,0,0],"scale":[0.51,0.37,0.35]}
+  ],
+  "groups": [
+    {"id":"rig","position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]}
+  ],
+  "animations": {
+    "dance": {
+      "duration": 1.6,
+      "loop": true,
+      "parallel": false,
+      "tracks": {
+        "rig": [
+          {"time":0,"position":[0,0,0],"rotation":[0,0,-8],"scale":[1,1,1]},
+          {"time":0.4,"position":[0.12,0.16,0],"rotation":[-4,20,7],"scale":[1,1,1]},
+          {"time":0.8,"position":[0,0,0],"rotation":[0,0,8],"scale":[1,1,1]},
+          {"time":1.2,"position":[-0.12,0.16,0],"rotation":[-4,-20,-7],"scale":[1,1,1]},
+          {"time":1.6,"position":[0,0,0],"rotation":[0,0,-8],"scale":[1,1,1]}
+        ]
+      }
+    }
+  },
+  "actionMenu": {
+    "mode": "dialog",
+    "pageSize": 3,
+    "title": {"text":"表演与衣柜","color":"#6EDEF2","bold":true},
+    "description": [{"text":"选择节目或更换外套。","color":"#CBD8EB"}],
+    "initiallyHidden": ["gold_coat"],
+    "entries": [
+      {
+        "label":{"text":"舞蹈","color":"#B7A1FF","bold":true},
+        "icon":{"material":"AMETHYST_SHARD","glint":true},
+        "entries":[
+          {
+            "label":{"text":"开始跳舞","color":"#D8C6FF"},
+            "when":{"animation":"dance"},
+            "activeLabel":{"text":"舞蹈进行中 · 点击重播","color":"#FFCB70"},
+            "icon":{"material":"AMETHYST_SHARD"},
+            "events":[{"type":"play","animation":"dance"}]
+          },
+          {
+            "label":{"text":"播放速度","color":"#A6CEF5"},
+            "icon":{"material":"CLOCK","sprite":"minecraft:item/clock_00"},
+            "entries":[
+              {"label":{"text":"慢速"},"icon":{"material":"FEATHER"},"events":[{"type":"play","animation":"dance","speed":0.65}]},
+              {"label":{"text":"快速"},"icon":{"material":"SUGAR"},"events":[{"type":"play","animation":"dance","speed":1.7}]}
+            ]
+          }
+        ]
+      },
+      {
+        "label":{"text":"衣柜","color":"#78E1D5"},
+        "icon":{"material":"LEATHER_CHESTPLATE"},
+        "entries":[
+          {
+            "label":{"text":"换上青色外套","color":"#70DEE0"},
+            "icon":{"material":"PRISMARINE_CRYSTALS"},
+            "when":{"visible":"blue_coat"},
+            "activeLabel":{"text":"青色外套 · 已穿着","color":"#70DEE0","bold":true},
+            "events":[{"type":"outfit","show":["blue_coat"],"hide":["gold_coat"]}]
+          },
+          {
+            "label":{"text":"换上金色外套","color":"#FFCD72"},
+            "icon":{"material":"GOLD_INGOT","glint":true},
+            "when":{"visible":"gold_coat"},
+            "activeLabel":{"text":"金色外套 · 已穿着","color":"#FFCD72","bold":true},
+            "events":[{"type":"outfit","show":["gold_coat"],"hide":["blue_coat"]}]
+          }
+        ]
+      },
+      {
+        "label":{"text":"显示模型","color":"#93E2D6"},
+        "when":{"modelVisible":true},
+        "activeLabel":{"text":"隐藏模型","color":"#FFB68B"},
+        "description":[{"text":"点击切换模型显示状态。","color":"#D6DFED"}],
+        "icon":{"material":"ENDER_EYE"},
+        "events":[{"type":"toggle"}]
+      },
+      {
+        "label":{"text":"停止动作","color":"#F4A3AE"},
+        "icon":{"material":"BARRIER","sprite":"minecraft:item/barrier"},
+        "events":[{"type":"stop"}]
+      }
+    ]
+  }
+}

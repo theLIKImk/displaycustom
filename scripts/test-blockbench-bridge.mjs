@@ -7,13 +7,14 @@ import {validateModel} from '../editor/src/model.js';
 const read=path=>validateModel(JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8')));
 const files=['docs/examples/simple_cube.json','docs/examples/ai_items.json',
  'src/test/resources/fixtures/advanced_demo.json','src/main/resources/models/testdoll.json',
- 'src/main/resources/models/whale_girl.json'];
+ 'src/main/resources/models/whale_girl.json','src/test/resources/fixtures/action_menu_demo.json'];
 let poses=0;
 for(const file of files){
   const original=read(file);
   const restored=exportProject(importProject(original));
   assert.equal(restored.name,original.name);
   assert.deepEqual(restored.info,original.info);
+  assert.deepEqual(restored.actionMenu,original.actionMenu);
   assert.equal(restored.version, original.version < 5 ? 5 : original.version);
   for (const node of original.groups ?? []) {
     assert.deepEqual(restored.groups.find(group => group.id === node.id)?.physics, node.physics);
@@ -46,4 +47,9 @@ const scene=importProject(read(files[0]));
 scene.nodes[0].origin[0]+=16;
 scene.nodes[0].box.from[0]+=16;scene.nodes[0].box.to[0]+=16;
 assert.equal(exportProject(scene).parts[0].position[0],scene.nodes[0].origin[0]/16);
+const emissive = read(files[0]);
+emissive.parts[0].emissive = true;
+const lit = exportProject(importProject(emissive));
+assert.equal(lit.version, 11);
+assert.equal(lit.parts[0].emissive, true);
 console.log('Round-trip geometry and fields verified for '+files.length+' models and '+poses+' sampled poses.');

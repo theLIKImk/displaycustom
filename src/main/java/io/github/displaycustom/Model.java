@@ -7,11 +7,12 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /** Display Custom model JSON. */
-public record Model(int version, String name, List<Part> parts, Map<String, Animation> animations, List<Group> groups, Playback playback, ModelInfo info) {
+public record Model(int version, String name, List<Part> parts, Map<String, Animation> animations, List<Group> groups, Playback playback, ModelInfo info, ModelActionMenu actionMenu) {
     public static final int MAX_PARTS = 1024;
     public static final int MIN_VERSION = 1;
-    public static final int MAX_VERSION = 10;
+    public static final int MAX_VERSION = 12;
     public static final String SUPPORTED_VERSIONS = MIN_VERSION + "–" + MAX_VERSION;
+    public Model(int version,String name,List<Part> parts,Map<String,Animation> animations,List<Group> groups,Playback playback,ModelInfo info){this(version,name,parts,animations,groups,playback,info,null);}
     public Model(int version,String name,List<Part> parts,Map<String,Animation> animations,List<Group> groups,Playback playback){this(version,name,parts,animations,groups,playback,null);}
     public Model(int version, String name, List<Part> parts) { this(version,name,parts,null,null,null); }
     public Model(int version,String name,List<Part> parts,Map<String,Animation> animations){this(version,name,parts,animations,null,null);}
@@ -31,7 +32,8 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
     public record Trigger(String animation,SoundEvent event,double at) {}
     public record Part(String id, String material, float[] position, float[] rotation,
                        float[] scale, float[] swing, float phase, String itemModel,
-                       String type, String itemMaterial, String text, String group, TextStyle textStyle,List<String> tags,String heldItem) {
+                       String type, String itemMaterial, String text, String group, TextStyle textStyle,List<String> tags,String heldItem,Boolean emissive) {
+        public Part(String id,String material,float[] p,float[] r,float[] s,float[] swing,float phase,String itemModel,String type,String itemMaterial,String text,String group,TextStyle textStyle,List<String> tags,String heldItem){this(id,material,p,r,s,swing,phase,itemModel,type,itemMaterial,text,group,textStyle,tags,heldItem,null);}
         public Part(String id,String material,float[] p,float[] r,float[] s,float[] swing,float phase,String itemModel,String type,String itemMaterial,String text,String group,TextStyle textStyle,List<String> tags){this(id,material,p,r,s,swing,phase,itemModel,type,itemMaterial,text,group,textStyle,tags,null);}
         public Part(String id,String material,float[] p,float[] r,float[] s,float[] swing,float phase,String itemModel,String type,String itemMaterial,String text,String group,TextStyle textStyle){this(id,material,p,r,s,swing,phase,itemModel,type,itemMaterial,text,group,textStyle,null);}
         public Part {
@@ -49,6 +51,7 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         public TextStyle appearance(){return textStyle==null?TextStyle.DEFAULT:textStyle;}
         public String entityType(){return type==null ? itemModel==null ? "block" : "item" : type;}
         public String carrier(){return itemMaterial==null ? "PAPER" : itemMaterial;}
+        public boolean isEmissive(){return Boolean.TRUE.equals(emissive);}
     }
     public record Keyframe(float time,float[] position,float[] rotation,float[] scale,String text,TextStyle textStyle,Boolean visible,String interpolation) {
         public Keyframe(float t,float[] p,float[] r,float[] s,String text,TextStyle style){this(t,p,r,s,text,style,null,null);}
@@ -86,6 +89,10 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
                 var p=entry.getAsJsonObject();
                 for(String field:List.of("type","itemMaterial","text"))if(p.has(field) && !p.get(field).isJsonNull() && (!p.get(field).isJsonPrimitive() || !p.get(field).getAsJsonPrimitive().isString()))throw Messages.failure("error.model.string", field);
                 TextStyle.validateJson(p.get("textStyle"));
+                var emissive = p.get("emissive");
+                if (emissive != null && !emissive.isJsonNull()
+                    && (!emissive.isJsonPrimitive() || !emissive.getAsJsonPrimitive().isBoolean()))
+                    throw Messages.failure("error.model.emissive-value");
                 if(p.has("color") && !p.get("color").isJsonNull())p.addProperty("itemModel",Palette.key(p.get("color").getAsString()));
                 p.remove("color");
             }
@@ -136,6 +143,7 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
             if(p!=null)ModelInfo.validateTags(p.tags,ModelInfo.ROLES,1,version);
             if(p==null || p.id==null || !p.id.matches("[a-zA-Z0-9_-]{1,48}") || Set.of("__proto__","prototype","constructor").contains(p.id) || !ids.add(p.id))throw Messages.failure("error.model.part-id");
             if(version==1 && (p.type!=null || p.itemMaterial!=null || p.text!=null))throw Messages.failure("error.model.part-version");
+            if (p.isEmissive() && version < 11) throw Messages.failure("error.model.emissive-version");
             if(p.textStyle!=null && (version<4 || !p.entityType().equals("text")))throw Messages.failure("error.model.text-style-version");
             if(p.material==null || !p.material.matches("[A-Z_]+"))throw Messages.failure("error.model.material");
             if(!Set.of("block","item","text").contains(p.entityType()))throw Messages.failure("error.model.type");
@@ -221,6 +229,10 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
                     }
                 }
             }
+        }
+        if (actionMenu != null) {
+            if (version < 12) throw Messages.failure("error.menu.version");
+            actionMenu.validate(ids, animations);
         }
         return this;
     }

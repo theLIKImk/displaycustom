@@ -1,3 +1,4 @@
+import {frameQueue} from './frame-queue.js';
 import {Object3D,Raycaster,Vector2} from 'three';
 import {TransformControls} from 'three/addons/controls/TransformControls.js';
 // One pointer owner prevents overlapping tools from starting competing drags.
@@ -20,11 +21,15 @@ export function createCombinedGizmo(camera,canvas,scene,{start,change,end,cancel
   }
   winner?.control.pointerHover(pointer(e));return winner;
  };
- canvas.addEventListener('pointerdown',e=>{if(e.button!==0||active||e.altKey)return;const t=choose(e);if(!t)return;e.preventDefault();e.stopImmediatePropagation();document.activeElement?.blur();active=t;canvas.setPointerCapture(e.pointerId);start(t);t.control.pointerDown(pointer(e));if(!t.control.dragging){active=null;cancel(t);}},true);
- canvas.addEventListener('pointermove',e=>{if(active){e.preventDefault();e.stopImmediatePropagation();active.control.pointerMove(pointer(e));}else choose(e);},true);
- canvas.addEventListener('pointerup',e=>{if(!active)return;const t=active;t.control.pointerUp(pointer(e));active=null;end(t);},true);
+ const motion=frameQueue(e=>{
+   if(active)active.control.pointerMove(pointer(e));
+   else choose(e);
+ });
+ canvas.addEventListener('pointerdown',e=>{motion.cancel();if(e.button!==0||active||e.altKey)return;const t=choose(e);if(!t)return;e.preventDefault();e.stopImmediatePropagation();document.activeElement?.blur();active=t;canvas.setPointerCapture(e.pointerId);start(t);t.control.pointerDown(pointer(e));if(!t.control.dragging){active=null;cancel(t);}},true);
+ canvas.addEventListener('pointermove',e=>{if(active){e.preventDefault();e.stopImmediatePropagation();}motion.push(e);},true);
+ canvas.addEventListener('pointerup',e=>{if(!active)return;motion.flush();const t=active;t.control.pointerUp(pointer(e));active=null;end(t);},true);
  for(const t of tools)t.control.addEventListener('objectChange',()=>{if(active===t)change(t);});
- const abort=()=>{if(!active)return;const t=active;active=null;t.control.reset();t.control.dragging=false;t.control.axis=null;cancel(t);};
+ const abort=()=>{motion.cancel();if(!active)return;const t=active;active=null;t.control.reset();t.control.dragging=false;t.control.axis=null;cancel(t);};
  canvas.addEventListener('pointercancel',abort,true);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&active){e.preventDefault();abort();}});
  return {tools,get dragging(){return !!active;},hits(e){return !!choose(e);}};
 }

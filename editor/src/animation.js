@@ -1,5 +1,5 @@
 import {textStyle,validateTextStyle} from './text-style.js';
-import {validateTags,STATES} from './model-info.js';
+import {commentFields,validateTags,STATES} from './model-info.js';
 export const trs=part=>({position:[...part.position],rotation:[...part.rotation],scale:[...part.scale]});
 export const ITEM_USE_STATES={hold:'握持',charge:'蓄力',use:'使用'};
 export const isHurt=clip=>Array.isArray(clip?.tags)&&clip.tags.includes('hurt');
@@ -60,7 +60,7 @@ export function validateAnimations(input,parts){
       if(itemUse.timing!=null&&(itemUse.timing!=='kinetic'||itemUse.state!=='charge'||clip.loop))
         throw Error('长矛分段计时需要非循环蓄力动画');
     }
-    out[name]={duration:clip.duration,loop:clip.loop,tracks,...(tags?{tags}:{}),...(clip.interpolation?{interpolation:clip.interpolation}:{}),...(sounds.length?{sounds}:{}),...(clip.parallel!=null?{parallel:clip.parallel}:{}),...(itemUse?{itemUse:{state:itemUse.state,items:[...itemUse.items],...(itemUse.timing?{timing:itemUse.timing}:{})}}:{})};
+    out[name]={...commentFields(clip.comment),duration:clip.duration,loop:clip.loop,tracks,...(tags?{tags}:{}),...(clip.interpolation?{interpolation:clip.interpolation}:{}),...(sounds.length?{sounds}:{}),...(clip.parallel!=null?{parallel:clip.parallel}:{}),...(itemUse?{itemUse:{state:itemUse.state,items:[...itemUse.items],...(itemUse.timing?{timing:itemUse.timing}:{})}}:{})};
   }
   return out;
 }

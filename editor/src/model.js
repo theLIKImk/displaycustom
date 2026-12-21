@@ -1,7 +1,8 @@
 import {colorKey,keyColor} from './palette.js';
 import {validateTextStyle} from './text-style.js';
 import {vector,validateAnimations} from './animation.js';
-import {validateInfo,validateTags,ROLES} from './model-info.js';
+import {commentFields,validateInfo,validateTags,ROLES} from './model-info.js';
+import {validateActionMenu} from './action-menu.js';
 export const MATERIALS = {
   WHITE_CONCRETE: ['白色混凝土', '#d9dbe0'], ORANGE_CONCRETE: ['橙色混凝土', '#e76516'],
   MAGENTA_CONCRETE: ['品红色混凝土', '#ab32a5'], LIGHT_BLUE_CONCRETE: ['淡蓝色混凝土', '#2995c5'],
@@ -34,7 +35,7 @@ function validateGroupPhysics(value) {
 }
 
 export function validateModel(value) {
-  if (!value || !Number.isInteger(value.version) || value.version < 1 || value.version > 10) throw Error('只支持 version 为 1–10 的模型文件');
+  if (!value || !Number.isInteger(value.version) || value.version < 1 || value.version > 12) throw Error('只支持 version 为 1–12 的模型文件');
   const info=validateInfo(value.info);
   if (typeof value.name !== 'string' || !/^[a-z0-9_-]{1,48}$/.test(value.name)) throw Error('模型名需为 1–48 位小写字母、数字、下划线或短横线');
   if (!Array.isArray(value.parts) || value.parts.length < 1 || value.parts.length > MAX_PARTS) throw Error(`部件数量必须为 1–${MAX_PARTS}`);
@@ -64,8 +65,9 @@ export function validateModel(value) {
     const textStyle=validateTextStyle(p.textStyle);if(textStyle&&type!=='text')throw Error('textStyle 只能用于文字部件');
     if(itemModel?.startsWith('display_custom:colors/')&&!keyColor(itemModel))throw Error('颜色资源不存在，请使用颜色选择器或 16 色命名别名');
     const tags=validateTags(p.tags,ROLES,1);
-    return {id:p.id, material,...(tags?{tags}:{}), position:vector(p.position,-32,32,'位置'), rotation:vector(p.rotation,-360,360,'旋转'), scale:vector(p.scale,.01,16,'尺寸'), swing:vector(p.swing??[0,0,0],-180,180,'摆动幅度'), phase,
-      ...(p.group!=null?{group:p.group}:{}),...(p.type!=null?{type}:{}),...(itemModel != null ? {itemModel}:{} ),
+    if (p.emissive != null && typeof p.emissive !== 'boolean') throw Error('部件自发光属性 emissive 必须是布尔值');
+    return {...commentFields(p.comment),id:p.id, material,...(tags?{tags}:{}), position:vector(p.position,-32,32,'位置'), rotation:vector(p.rotation,-360,360,'旋转'), scale:vector(p.scale,.01,16,'尺寸'), swing:vector(p.swing??[0,0,0],-180,180,'摆动幅度'), phase,
+      ...(p.group!=null?{group:p.group}:{}),...(p.type!=null?{type}:{}),...(itemModel != null ? {itemModel}:{} ),...(p.emissive?{emissive:true}:{}),
       ...(p.itemMaterial!=null?{itemMaterial:p.itemMaterial}:{}),...(type==='text'?{text:p.text}:{}),...(textStyle?{textStyle}:{}),...(p.heldItem?{heldItem:p.heldItem}:{})};
   });
   if(value.groups!=null&&(!Array.isArray(value.groups)||value.groups.length>32))throw Error('最多 32 个元素组');
@@ -75,11 +77,12 @@ export function validateModel(value) {
     if(g.length!=null&&(!Number.isFinite(g.length)||g.length<.01||g.length>32))throw Error('骨骼长度需为 0.01–32');
     const tags=validateTags(g.tags,ROLES,1);
     const physics = validateGroupPhysics(g.physics);
-    return {...(tags?{tags}:{}),...(physics?{physics}:{}),...(g.group!=null?{group:g.group}:{}),...(g.pivot?{pivot:vector(g.pivot,-32,32,'支点')}:{}),...(g.kind?{kind:g.kind}:{}),...(g.length!=null?{length:g.length}:{}),id:g.id,position:vector(g.position,-32,32,'组位置'),rotation:vector(g.rotation,-360,360,'组旋转'),scale:vector(g.scale,.01,16,'组尺寸')};
+    return {...commentFields(g.comment),...(tags?{tags}:{}),...(physics?{physics}:{}),...(g.group!=null?{group:g.group}:{}),...(g.pivot?{pivot:vector(g.pivot,-32,32,'支点')}:{}),...(g.kind?{kind:g.kind}:{}),...(g.length!=null?{length:g.length}:{}),id:g.id,position:vector(g.position,-32,32,'组位置'),rotation:vector(g.rotation,-360,360,'组旋转'),scale:vector(g.scale,.01,16,'组尺寸')};
   });
   for(const g of groups){const seen=new Set([g.id]);let parent=g.group;while(parent){if(seen.has(parent))throw Error('组或骨骼不能循环嵌套');seen.add(parent);const ancestor=groups.find(n=>n.id===parent);if(!ancestor)throw Error('父组不存在');parent=ancestor.group;if(seen.size>32)throw Error('嵌套层级过深');}}
   for(const p of parts)if(p.group!=null&&!groups.some(g=>g.id===p.group))throw Error('元素引用不存在的组');
   const animations=validateAnimations(value.animations,[...parts,...groups]);
+  const actionMenu = validateActionMenu(value.actionMenu, [...parts, ...groups], animations);
   let playback;
   if(value.playback!=null){
     const names=value.playback.animations;
@@ -92,8 +95,11 @@ export function validateModel(value) {
   const tagged=info||[...parts,...groups,...Object.values(animations??{})].some(p=>p.tags);
   const itemBinding=heldHands.size||Object.values(animations??{}).some(clip=>clip.itemUse);
   const parallel=Object.values(animations??{}).some(clip=>clip.parallel!=null||clip.itemUse?.timing||clip.tags?.includes('hurt'));
-  const version=groups.some(group=>group.physics)?10:parallel?Math.max(9,value.version):itemBinding?Math.max(8,value.version):tagged?Math.max(7,value.version):motion?Math.max(6,value.version):modern?Math.max(5,value.version):parts.some(p=>p.textStyle)?Math.max(4,value.version):extended?Math.max(3,value.version):parts.some(p=>p.type!=null||p.itemMaterial!=null||p.text!=null)?Math.max(2,value.version):value.version;
-  return {version, name:value.name,...(info?{info}:{}), parts,...(groups.length?{groups}:{}),...(animations&&Object.keys(animations).length?{animations}:{}),...(playback?{playback}:{})};
+  const formatVersion = actionMenu ? 12 : parts.some(part=>part.emissive) ? 11 : groups.some(group=>group.physics) ? 10
+    : parallel ? 9 : itemBinding ? 8 : tagged ? 7 : motion ? 6 : modern ? 5 : parts.some(p=>p.textStyle) ? 4
+    : extended ? 3 : parts.some(p=>p.type!=null||p.itemMaterial!=null||p.text!=null) ? 2 : 1;
+  const version = Math.max(value.version, formatVersion);
+  return {version, name:value.name,...(info?{info}:{}), parts,...(groups.length?{groups}:{}),...(animations&&Object.keys(animations).length?{animations}:{}),...(playback?{playback}:{}),...(actionMenu?{actionMenu}:{})};
 }
 
 export function pose(part, seconds, playing) {
