@@ -60,6 +60,8 @@ var item = service.blockItem("block_example", 1, null);
 
 `blockAt(location)` 按网格坐标查询，`block(instanceId)` 按唯一 ID 查询，`placedBlocks()` 包含未加载区块里的方块。方块 ID 在重启和区块卸载后保留。`removeBlock(instanceId)` 同时移除模型、存档和方块自己的屏障。
 
+对已配置移动底座的方块，可调用 `moveBlock(instanceId, location)`。目标必须为同一世界的已加载空方格。移动后保留原实例 ID，使用传入朝向并保存新位置。
+
 ```java
 @EventHandler
 public void onCustomBlockUse(CustomBlockInteractEvent event) {

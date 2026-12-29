@@ -37,7 +37,9 @@
 
 [模型库](https://github.com/theLIKImk/displaycustom-models).
 
-当前源码支持 JSON v1–v14。装备外观可根据左右手和穿戴物品切换部件，动画组可在每次触发时顺序或随机选择一段。这两项功能均可在 Blockbench 中配置。[协议与配置](docs/AI_MODEL_SPEC.md#17-json-v14-装备外观与动画组) · [装备与三段攻击范例](docs/examples/equipment_variants.json)
+当前插件 0.2.1 支持 JSON v1–v15。装备外观、动画组、隐藏标签和移动底座可在 Blockbench 中配置。[模型协议](docs/AI_MODEL_SPEC.md) · [显隐与移动测试](docs/examples/visibility-movement-test.md)
+
+颜色包 v1.1 支持 16,777,216 种 RGB。模型可使用 `display_custom:colors/123abc`，其中六位十六进制可按需替换。旧色号和命名别名继续可用。[颜色资源包](https://github.com/theLIKImk/displaycustom/releases/tag/assets)
 
 0.2 内置苦力怕娘动作菜单范例。客户端启用发布页的 `creeper_girl-resourcepack.zip` 后，可用 `/dc use creeper_girl` 绑定，再用 `/dc menu` 打开菜单。箱子菜单支持翻页，原生对话框由客户端滚动。[模型文件](src/main/resources/models/creeper_girl.json) · [0.2 下载](https://github.com/theLIKImk/displaycustom/releases/tag/v0.2)
 
@@ -65,17 +67,19 @@
 
 ## 从源码构建
 
-使用 JDK 25、Maven 3.9+ 和 Node.js 22+，在仓库根目录运行：
+使用 JDK 25、Maven 3.9+、Node.js 22+ 和 Python 3。从 [GGUI 0.0.2](https://github.com/theLIKImk/displaycustom-ggui/releases/tag/v0.0.2) 下载 JAR，放在仓库根目录后运行以下命令。
 
 ```sh
 npm ci --prefix scripts
 node scripts/build-resource-pack.mjs
+python scripts/build-color-pack.py --output src/main/resources/resourcepacks/display-custom-colors-1.1.zip
+mvn -B -ntp install:install-file -Dfile=display-custom-ggui-0.0.2.jar -DgroupId=io.github.displaycustom -DartifactId=display-custom-ggui -Dversion=0.0.2 -Dpackaging=jar -DgeneratePom=true
 mvn -B -ntp clean package
 node scripts/test-blockbench-bridge.mjs
 node scripts/build-blockbench-plugin.mjs
 ```
 
-- 服务端插件生成在 `target/display-custom-0.2.jar`。需要本地 Maven 依赖时，将 `package` 换成 `install`。
+- 服务端插件生成在 `target/display-custom-0.2.1.jar`。需要本地 Maven 依赖时，将 `package` 换成 `install`。
 - Blockbench 扩展生成在 `release/display_custom_bridge.js`，可在 Blockbench 的插件管理界面从文件加载。
 
 ## 安装

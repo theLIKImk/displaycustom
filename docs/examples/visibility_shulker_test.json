@@ -1,0 +1,61 @@
+{
+  "version": 15,
+  "name": "visibility_shulker_test",
+  "info": {"name": "显隐测试 · 潜影贝底座","description": "右键或播放 visibility_check，测试关键帧、隐藏标签与移动底座。"},
+  "block": {"collision": true,"breakTicks": 35,"blastResistance": 8,"movementBase": "shulker","interactAnimation": "visibility_check"},
+  "parts": [
+    {"id": "platform","material": "GRAY_CONCRETE","position": [0,0.13,0],"rotation": [0,0,0],"scale": [1.92,0.26,0.82]},
+    {"id": "front_trim","material": "PURPLE_CONCRETE","position": [0,0.26,0.4],"rotation": [0,0,0],"scale": [1.88,0.075,0.045]},
+    {"id": "console_title","material": "IRON_BLOCK","position": [0,1.1,0.4],"rotation": [0,0,0],"scale": [0.53,0.53,0.53],"type": "text","text": "显隐测试 · 潜影贝底座"},
+    {"id": "pedestal_0","material": "WHITE_CONCRETE","position": [-0.72,0.31,0],"rotation": [0,0,0],"scale": [0.38,0.1,0.39]},
+    {"id": "label_0","material": "IRON_BLOCK","position": [-0.72,0.4,0.405],"rotation": [0,0,0],"scale": [0.34,0.34,0.34],"type": "text","text": "关键帧部件"},
+    {"id": "pedestal_1","material": "WHITE_CONCRETE","position": [-0.24,0.31,0],"rotation": [0,0,0],"scale": [0.38,0.1,0.39]},
+    {"id": "label_1","material": "IRON_BLOCK","position": [-0.24,0.4,0.405],"rotation": [0,0,0],"scale": [0.34,0.34,0.34],"type": "text","text": "关键帧组"},
+    {"id": "pedestal_2","material": "WHITE_CONCRETE","position": [0.24,0.31,0],"rotation": [0,0,0],"scale": [0.38,0.1,0.39]},
+    {"id": "label_2","material": "IRON_BLOCK","position": [0.24,0.4,0.405],"rotation": [0,0,0],"scale": [0.34,0.34,0.34],"type": "text","text": "隐藏部件"},
+    {"id": "pedestal_3","material": "WHITE_CONCRETE","position": [0.72,0.31,0],"rotation": [0,0,0],"scale": [0.38,0.1,0.39]},
+    {"id": "label_3","material": "IRON_BLOCK","position": [0.72,0.4,0.405],"rotation": [0,0,0],"scale": [0.34,0.34,0.34],"type": "text","text": "隐藏组"},
+    {"id": "animated_lamp","material": "CYAN_CONCRETE","position": [-0.72,0.58,0],"rotation": [0,0,0],"scale": [0.23,0.3,0.23],"emissive": true},
+    {"id": "group_lower","material": "YELLOW_CONCRETE","position": [-0.24,0.49,0],"rotation": [0,0,0],"scale": [0.26,0.22,0.22],"group": "animated_group"},
+    {"id": "group_upper","material": "GOLD_BLOCK","position": [-0.24,0.69,0],"rotation": [0,0,0],"scale": [0.19,0.16,0.19],"group": "animated_group"},
+    {"id": "tagged_lamp","material": "MAGENTA_CONCRETE","position": [0.24,0.58,0],"rotation": [0,0,0],"scale": [0.23,0.3,0.23],"tags": ["hidden"]},
+    {"id": "hidden_descendant","material": "RED_CONCRETE","position": [0.72,0.58,0],"rotation": [0,0,0],"scale": [0.23,0.3,0.23],"group": "hidden_child_group"}
+  ],
+  "groups": [
+    {"id": "animated_group","position": [0,0,0],"rotation": [0,0,0],"scale": [1,1,1]},
+    {"id": "hidden_parent","tags": ["hidden"],"position": [0,0,0],"rotation": [0,0,0],"scale": [1,1,1]},
+    {"id": "hidden_child_group","group": "hidden_parent","position": [0,0,0],"rotation": [0,0,0],"scale": [1,1,1]}
+  ],
+  "animations": {
+    "visibility_check": {
+      "duration": 4,
+      "loop": true,
+      "interpolation": "step",
+      "tracks": {
+        "animated_lamp": [
+          {"time": 0,"visible": true,"position": [-0.72,0.58,0],"rotation": [0,0,0],"scale": [0.23,0.3,0.23]},
+          {"time": 1,"visible": false,"position": [-0.72,0.58,0],"rotation": [0,0,0],"scale": [0.23,0.3,0.23]},
+          {"time": 2,"visible": true,"position": [-0.72,0.58,0],"rotation": [0,0,0],"scale": [0.23,0.3,0.23]},
+          {"time": 3,"visible": false,"position": [-0.72,0.58,0],"rotation": [0,0,0],"scale": [0.23,0.3,0.23]},
+          {"time": 4,"visible": true,"position": [-0.72,0.58,0],"rotation": [0,0,0],"scale": [0.23,0.3,0.23]}
+        ],
+        "animated_group": [
+          {"time": 0,"visible": false,"position": [0,0,0],"rotation": [0,0,0],"scale": [1,1,1]},
+          {"time": 1,"visible": true,"position": [0,0,0],"rotation": [0,0,0],"scale": [1,1,1]},
+          {"time": 2,"visible": true,"position": [0,0,0],"rotation": [0,0,0],"scale": [1,1,1]},
+          {"time": 3,"visible": false,"position": [0,0,0],"rotation": [0,0,0],"scale": [1,1,1]},
+          {"time": 4,"visible": false,"position": [0,0,0],"rotation": [0,0,0],"scale": [1,1,1]}
+        ],
+        "tagged_lamp": [
+          {"time": 0,"visible": true,"position": [0.24,0.58,0],"rotation": [0,0,0],"scale": [0.23,0.3,0.23]}
+        ],
+        "hidden_parent": [
+          {"time": 0,"visible": true,"position": [0,0,0],"rotation": [0,0,0],"scale": [1,1,1]}
+        ],
+        "hidden_descendant": [
+          {"time": 0,"visible": true,"position": [0.72,0.58,0],"rotation": [0,0,0],"scale": [0.23,0.3,0.23]}
+        ]
+      }
+    }
+  }
+}

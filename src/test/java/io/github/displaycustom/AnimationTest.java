@@ -40,7 +40,11 @@ class AnimationTest {
         assertEquals("display_custom:colors/1133bb",loaded.parts().getFirst().itemModel());
         assertFalse(new Gson().toJson(loaded).contains("\"color\""));
         assertEquals("display_custom:colors/ffffff",Palette.key("#ffffff"));
-        assertFalse(Palette.validReference("display_custom:colors/123abc"));
+        assertTrue(Palette.validReference("display_custom:colors/123abc"));
+        assertEquals(0x123abc, Palette.dynamicColor("display_custom:colors/123abc"));
+        assertNull(Palette.dynamicColor("display_custom:colors/red"));
+        assertNull(Palette.dynamicColor("display_custom:colors/1133bb"));
+        assertFalse(Palette.validReference("display_custom:colors/zzzzzz"));
         assertTrue(Palette.validReference("display_custom:colors/1133bb"));
         assertTrue(Palette.validReference("display_custom:colors/red"));
     }

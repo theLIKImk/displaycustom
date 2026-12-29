@@ -1,7 +1,7 @@
 import {colorKey,keyColor} from './palette.js';
 import {validateTextStyle} from './text-style.js';
 import {vector,validateAnimations} from './animation.js';
-import {commentFields,validateInfo,validateTags,ROLES} from './model-info.js';
+import {commentFields,validateInfo,validateNodeTags} from './model-info.js';
 import {validateActionMenu} from './action-menu.js';
 import {validateAnimationGroups,validateEquipmentAppearance} from './model-triggers.js';
 export const MATERIALS = {
@@ -17,7 +17,6 @@ export const MATERIALS = {
   SEA_LANTERN: ['海晶灯', '#b0ded6'], GLASS: ['玻璃', '#bedee4'],
 };
 export const displayType=part=>part.type??(part.itemModel!=null?'item':'block');
-export const MAX_PARTS = 1024;
 export const BLOCK_TRANSFORM_LIMIT = 3.4028234663852886e38;
 export const GROUP_PHYSICS_FIELDS = {
   frequency: {min: .5, max: 6, step: .1, initial: 2.5, label: '回弹频率（Hz）'},
@@ -37,10 +36,12 @@ function validateGroupPhysics(value) {
 }
 
 export function validateModel(value) {
-  if (!value || !Number.isInteger(value.version) || value.version < 1 || value.version > 14) throw Error('只支持 version 为 1–14 的模型文件');
+  if (!value || !Number.isInteger(value.version) || value.version < 1 || value.version > 15) throw Error('只支持 version 为 1–15 的模型文件');
   const block = value.block;
   if (block != null && (typeof block !== 'object' || Array.isArray(block)
     || block.collision != null && typeof block.collision !== 'boolean'
+    || block.movementBase != null && !['shulker','sulfur_cube'].includes(block.movementBase)
+    || block.sulfurPhysics != null && (typeof block.sulfurPhysics !== 'boolean' || block.movementBase !== 'sulfur_cube')
     || block.breakTicks != null && (!Number.isInteger(block.breakTicks) || block.breakTicks < 0 || block.breakTicks > 12000)
     || block.blastResistance != null && (!Number.isFinite(block.blastResistance) || block.blastResistance < 0)
     || block.itemMaterial != null && (typeof block.itemMaterial !== 'string' || !/^[A-Z0-9_]+$/.test(block.itemMaterial))
@@ -51,7 +52,7 @@ export function validateModel(value) {
   const scaleLimit = block ? BLOCK_TRANSFORM_LIMIT : 16;
   const info=validateInfo(value.info);
   if (typeof value.name !== 'string' || !/^[a-z0-9_-]{1,48}$/.test(value.name)) throw Error('模型名需为 1–48 位小写字母、数字、下划线或短横线');
-  if (!Array.isArray(value.parts) || value.parts.length < 1 || value.parts.length > MAX_PARTS) throw Error(`部件数量必须为 1–${MAX_PARTS}`);
+  if (!Array.isArray(value.parts) || value.parts.length < 1) throw Error('模型至少需要一个部件');
   const ids = new Set(),heldHands=new Set();
   const parts = value.parts.map(p => {
     if (!p || typeof p.id !== 'string' || !/^[a-zA-Z0-9_-]{1,48}$/.test(p.id) || ['__proto__','prototype','constructor'].includes(p.id) || ids.has(p.id)) throw Error('部件 ID 无效或重复');
@@ -77,18 +78,18 @@ export function validateModel(value) {
     }else if(p.text!=null)throw Error('text 字段只能用于文字部件');
     const textStyle=validateTextStyle(p.textStyle);if(textStyle&&type!=='text')throw Error('textStyle 只能用于文字部件');
     if(itemModel?.startsWith('display_custom:colors/')&&!keyColor(itemModel))throw Error('颜色资源不存在，请使用颜色选择器或 16 色命名别名');
-    const tags=validateTags(p.tags,ROLES,1);
+    const tags=validateNodeTags(p.tags);
     if (p.emissive != null && typeof p.emissive !== 'boolean') throw Error('部件自发光属性 emissive 必须是布尔值');
     return {...commentFields(p.comment),id:p.id, material,...(tags?{tags}:{}), position:vector(p.position,-positionLimit,positionLimit,'位置'), rotation:vector(p.rotation,-360,360,'旋转'), scale:vector(p.scale,.01,scaleLimit,'尺寸'), swing:vector(p.swing??[0,0,0],-180,180,'摆动幅度'), phase,
       ...(p.group!=null?{group:p.group}:{}),...(p.type!=null?{type}:{}),...(itemModel != null ? {itemModel}:{} ),...(p.emissive?{emissive:true}:{}),
       ...(p.itemMaterial!=null?{itemMaterial:p.itemMaterial}:{}),...(type==='text'?{text:p.text}:{}),...(textStyle?{textStyle}:{}),...(p.heldItem?{heldItem:p.heldItem}:{})};
   });
-  if(value.groups!=null&&(!Array.isArray(value.groups)||value.groups.length>32))throw Error('最多 32 个元素组');
+  if(value.groups!=null&&!Array.isArray(value.groups))throw Error('元素组必须为数组');
   const groups=(value.groups??[]).map(g=>{
     if(!g||typeof g.id!=='string'||!/^[a-zA-Z0-9_-]{1,48}$/.test(g.id)||['__proto__','prototype','constructor'].includes(g.id)||ids.has(g.id))throw Error('组 ID 无效或与元素重复');
     ids.add(g.id);if(g.kind!=null&&!['group','bone'].includes(g.kind))throw Error('节点类型需为 group 或 bone');
     if(g.length!=null&&(!Number.isFinite(g.length)||g.length<.01||g.length>32))throw Error('骨骼长度需为 0.01–32');
-    const tags=validateTags(g.tags,ROLES,1);
+    const tags=validateNodeTags(g.tags);
     const physics = validateGroupPhysics(g.physics);
     return {...commentFields(g.comment),...(tags?{tags}:{}),...(physics?{physics}:{}),...(g.group!=null?{group:g.group}:{}),...(g.pivot?{pivot:vector(g.pivot,-positionLimit,positionLimit,'支点')}:{}),...(g.kind?{kind:g.kind}:{}),...(g.length!=null?{length:g.length}:{}),id:g.id,position:vector(g.position,-positionLimit,positionLimit,'组位置'),rotation:vector(g.rotation,-360,360,'组旋转'),scale:vector(g.scale,.01,scaleLimit,'组尺寸')};
   });
@@ -113,7 +114,8 @@ export function validateModel(value) {
   const tagged=info||[...parts,...groups,...Object.values(animations??{})].some(p=>p.tags);
   const itemBinding=heldHands.size||Object.values(animations??{}).some(clip=>clip.itemUse);
   const parallel=Object.values(animations??{}).some(clip=>clip.parallel!=null||clip.itemUse?.timing||clip.tags?.includes('hurt'));
-  const formatVersion = equipmentAppearance || animationGroups ? 14 : block ? 13 : actionMenu ? 12 : parts.some(part=>part.emissive) ? 11 : groups.some(group=>group.physics) ? 10
+  const hidden=[...parts,...groups].some(node=>node.tags?.includes('hidden'));
+  const formatVersion = hidden || block?.movementBase ? 15 : equipmentAppearance || animationGroups ? 14 : block ? 13 : actionMenu ? 12 : parts.some(part=>part.emissive) ? 11 : groups.some(group=>group.physics) ? 10
     : parallel ? 9 : itemBinding ? 8 : tagged ? 7 : motion ? 6 : modern ? 5 : parts.some(p=>p.textStyle) ? 4
     : extended ? 3 : parts.some(p=>p.type!=null||p.itemMaterial!=null||p.text!=null) ? 2 : 1;
   const version = Math.max(value.version, formatVersion);

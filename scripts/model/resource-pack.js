@@ -56,6 +56,7 @@ export function colorLibraryFiles(codes=allColorCodes()){
   const faces=Object.fromEntries(['north','south','east','west','up','down'].map(side=>[side,{uv:[0,0,16,16],texture:'#all',tintindex:0}]));
   files['assets/display_custom/models/colors/unit_cube.json']=json({textures:{all:texture,particle:texture},elements:[{from:[0,0,0],to:[16,16,16],faces}],display:{gui:{rotation:[30,225,0],scale:[.65,.65,.65]}}});
   files['assets/display_custom/textures/item/colors/white.png']=texturePng('#ffffff');
+  files['assets/display_custom/items/colors/rgb.json']=json({model:{type:'minecraft:model',model:ref,tints:[{type:'minecraft:custom_model_data',index:0,default:0xffffff}]}});
   const entries=new Map(codes.map(code=>{
     if(!/^[0-9a-f]{6}$/.test(code)||!keyColor('display_custom:colors/'+code))throw Error('颜色库编号无效：'+code);
     return [code,'#'+code];

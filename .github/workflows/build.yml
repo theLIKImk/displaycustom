@@ -38,7 +38,16 @@ jobs:
         run: npm ci --prefix scripts --no-audit --no-fund
 
       - name: Generate the shared color resource pack
-        run: node scripts/build-resource-pack.mjs
+        run: |
+          node scripts/build-resource-pack.mjs
+          python3 scripts/build-color-pack.py --output src/main/resources/resourcepacks/display-custom-colors-1.1.zip
+
+      - name: Install the optional GGUI API for compilation
+        run: |
+          ggui="$RUNNER_TEMP/display-custom-ggui-0.0.2.jar"
+          curl --fail --silent --show-error --location https://github.com/theLIKImk/displaycustom-ggui/releases/download/v0.0.2/display-custom-ggui-0.0.2.jar --output "$ggui"
+          echo "3642ec7b971b427c6ee92d1c2fd2fd4944c823befdb686090037ac81e8a0bd76  $ggui" | sha256sum -c -
+          mvn --batch-mode --no-transfer-progress install:install-file -Dfile="$ggui" -DgroupId=io.github.displaycustom -DartifactId=display-custom-ggui -Dversion=0.0.2 -Dpackaging=jar -DgeneratePom=true
 
       - name: Test and build the Paper plugin
         run: mvn --batch-mode --no-transfer-progress clean package

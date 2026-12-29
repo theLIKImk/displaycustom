@@ -1,15 +1,18 @@
 package io.github.displaycustom;
 
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
+import io.papermc.paper.event.entity.EntityMoveEvent;
 import io.github.displaycustom.api.CustomBlock;
 import io.github.displaycustom.api.CustomBlockInteractEvent;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
 import net.kyori.adventure.text.Component;
@@ -20,11 +23,15 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.attribute.Attribute;
+import org.bukkit.damage.DamageType;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
+import org.bukkit.entity.Mob;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Shulker;
+import org.bukkit.entity.SulfurCube;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -36,7 +43,9 @@ import org.bukkit.event.block.BlockDamageEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.entity.EntityTeleportEvent;
 import org.bukkit.event.entity.ExplosionPrimeEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -56,6 +65,7 @@ final class CustomBlocks implements Listener {
     }
     private record Mining(String id, long start) {}
     record Facing(float yaw, float pitch) {}
+    enum HitAction { MINE, PUSH, IGNORE }
 
     private final DisplayCustomPlugin plugin;
     private final PersistentModels storage;
@@ -63,10 +73,16 @@ final class CustomBlocks implements Listener {
     private final NamespacedKey componentsKey;
     private final Map<Position, String> positions = new HashMap<>();
     private final Map<String, Interaction> hitboxes = new HashMap<>();
+    private final Map<String, Mob> movementBases = new HashMap<>();
+    private final Map<UUID, String> anchoredMobs = new HashMap<>();
+    private final Set<String> followingBases = new HashSet<>();
+    private final Map<String, Long> lastImpacts = new HashMap<>();
+    private boolean positionsDirty;
     private final Map<UUID, String> hitboxIds = new HashMap<>();
     private final Map<UUID, Mining> mining = new HashMap<>();
     private final Map<Entity, Float> blastStrength = new WeakHashMap<>();
     private BlockBreakEvent simulatedBreak;
+    private Mob movingBase;
     private long tick;
 
     CustomBlocks(DisplayCustomPlugin plugin, PersistentModels storage) {
@@ -92,7 +108,7 @@ final class CustomBlocks implements Listener {
         var position = position(saved);
         var data = saved.block();
         return new CustomBlock(saved.id(), saved.model(), saved.world(), position.x, position.y, position.z,
-            saved.yaw(), saved.pitch(), data.collision(), data.breakTicks(), data.blastResistance());
+            saved.yaw(), saved.pitch(), data.collision(), data.breakTicks(), data.blastResistance(), data.movementBase());
     }
 
     Optional<CustomBlock> at(Location location) {
@@ -134,7 +150,7 @@ final class CustomBlocks implements Listener {
                 String name = model.info() == null || model.info().name() == null ? model.name() : model.info().name();
                 meta.displayName(Component.text(name));
             }
-            meta.setItemModel(NamespacedKey.fromString(definition.icon()));
+            Palette.applyModel(meta, definition.icon());
             var data = meta.getPersistentDataContainer();
             data.set(modelKey, PersistentDataType.STRING, modelId);
             if (patch == null) data.remove(componentsKey);
@@ -154,13 +170,14 @@ final class CustomBlocks implements Listener {
         Block anchor = world.getBlockAt(key.x, key.y, key.z);
         if (!anchor.getType().isAir()) throw Messages.failure("error.block.site");
         var definition = model.block();
+        boolean nativeSupport = definition.collidable() && "shulker".equals(definition.movementBase());
         var data = new PersistentModels.BlockPlacement(definition.collidable(), definition.miningTicks(),
-            definition.resistance(), componentPatch(components));
+            definition.resistance(), componentPatch(components), definition.movementBase(), definition.sulfurPhysics(),
+            nativeSupport ? Boolean.TRUE : null);
         Location origin = new Location(world, key.x + .5, key.y, key.z + .5, location.getYaw(), location.getPitch());
         String id = plugin.addCustomBlock(model, origin, data);
         positions.put(key, id);
         try {
-            if (data.collision()) anchor.setType(Material.BARRIER, false);
             activate(saved(id), origin);
         } catch (RuntimeException error) {
             remove(id);
@@ -170,7 +187,49 @@ final class CustomBlocks implements Listener {
     }
 
     void activate(PersistentModels.Placed saved, Location origin) {
-        if (saved.block().collision()) {
+        boolean nativeShulker = saved.block().nativeShulker();
+        if (nativeShulker || "sulfur_cube".equals(saved.block().movementBase())) {
+            Mob base = movementBases.get(saved.id());
+            if (base == null || !base.isValid()) {
+                discardBase(saved.id());
+                Class<? extends Mob> type = "shulker".equals(saved.block().movementBase()) ? Shulker.class : SulfurCube.class;
+                boolean physics = saved.block().hasSulfurPhysics();
+                base = origin.getWorld().spawn(origin, type, mob -> {
+                    mob.setAI(physics);
+                    mob.setGravity(physics);
+                    mob.setInvisible(true);
+                    // A hidden-from-tracking mob cannot contribute to client-side movement prediction.
+                    mob.setVisibleByDefault(nativeShulker);
+                    mob.setSilent(true);
+                    mob.setInvulnerable(true);
+                    mob.setPersistent(false);
+                    mob.setRemoveWhenFarAway(false);
+                    mob.setCollidable(saved.block().collision());
+                    if (mob instanceof Shulker shulker) {
+                        shulker.setPeek(0);
+                        shulker.setAttachedFace(org.bukkit.block.BlockFace.DOWN);
+                    } else if (mob instanceof SulfurCube cube) {
+                        cube.setAdult();
+                        cube.setWander(false);
+                        if (physics) cube.setEquipped(new ItemStack(Material.OAK_PLANKS));
+                        else if (saved.block().collision()) cube.setEquipped(new ItemStack(Material.STONE));
+                    }
+                });
+                if (!base.isValid()) throw Messages.failure("error.block.site");
+                movementBases.put(saved.id(), base);
+                anchoredMobs.put(base.getUniqueId(), saved.id());
+                if (saved.block().followsMob()) followingBases.add(saved.id());
+            }
+        }
+        if (nativeShulker) {
+            discardHitbox(saved.id());
+            if (saved.block().legacyShulkerSupport()) {
+                clearLegacyShulkerSupport(origin.getBlock());
+                if (storage.placed.replace(saved.id(), saved, saved.withNativeSupport())) positionsDirty = true;
+            }
+            return;
+        }
+        if (saved.block().barrier()) {
             Block anchor = origin.getBlock();
             if (anchor.getType().isAir()) anchor.setType(Material.BARRIER, false);
             return;
@@ -184,8 +243,13 @@ final class CustomBlocks implements Listener {
             entity.setResponsive(true);
             entity.setPersistent(false);
         });
+        if (!hitbox.isValid()) throw Messages.failure("error.block.site");
         hitboxes.put(saved.id(), hitbox);
         hitboxIds.put(hitbox.getUniqueId(), saved.id());
+    }
+
+    private static void clearLegacyShulkerSupport(Block block) {
+        if (block.getType() == Material.BARRIER) block.setType(Material.AIR, false);
     }
 
     private void discardHitbox(String id) {
@@ -195,13 +259,169 @@ final class CustomBlocks implements Listener {
         entity.remove();
     }
 
+    private void discardEntities(String id) {
+        discardHitbox(id);
+        discardBase(id);
+    }
+
+    private void discardBase(String id) {
+        followingBases.remove(id);
+        lastImpacts.remove(id);
+        Mob base = movementBases.remove(id);
+        if (base != null) {
+            anchoredMobs.remove(base.getUniqueId());
+            base.remove();
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    void preventBaseWander(EntityTeleportEvent event) {
+        if (!event.getEntity().equals(movingBase) && anchoredMobs.containsKey(event.getEntity().getUniqueId()))
+            event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    void preventBaseDrift(EntityMoveEvent event) {
+        String id = anchoredMobs.get(event.getEntity().getUniqueId());
+        if (id == null || event.getEntity().equals(movingBase) || !event.hasChangedPosition()) return;
+        if (!followingBases.contains(id) || !availableBaseCell(id, event.getTo())) {
+            event.setCancelled(true);
+            if (followingBases.contains(id)) event.getEntity().setVelocity(new Vector());
+        }
+    }
+
+    private boolean availableBaseCell(String id, Location destination) {
+        var world = destination.getWorld();
+        var cell = Position.at(destination);
+        if (cell.y < world.getMinHeight() || cell.y >= world.getMaxHeight()
+            || !world.isChunkLoaded(cell.x >> 4, cell.z >> 4) || !world.getWorldBorder().isInside(destination)) return false;
+        String occupant = positions.get(cell);
+        return occupant == null || occupant.equals(id);
+    }
+
+    void followMovementBases() {
+        if (followingBases.isEmpty()) return;
+        for (String id : List.copyOf(followingBases)) {
+            var placed = saved(id);
+            var base = movementBases.get(id);
+            if (placed == null || base == null) continue;
+            var origin = location(placed);
+            if (!base.isValid()) {
+                if (origin.isChunkLoaded()) activate(placed, origin);
+                continue;
+            }
+            var target = base.getLocation();
+            if (!target.getWorld().equals(origin.getWorld())) {
+                teleportBase(base, origin);
+                continue;
+            }
+            if (target.distanceSquared(origin) < 1e-8) continue;
+            if (!availableBaseCell(id, target)) {
+                teleportBase(base, origin);
+                continue;
+            }
+            target.setYaw(placed.yaw());
+            target.setPitch(placed.pitch());
+            var hitbox = hitboxes.get(id);
+            if (hitbox != null && hitbox.isValid() && !hitbox.teleport(target)) {
+                teleportBase(base, origin);
+                continue;
+            }
+            activate(placed, target);
+            var next = Position.at(target);
+            var old = position(placed);
+            if (!old.equals(next)) {
+                positions.remove(old, id);
+                positions.put(next, id);
+            }
+            storage.placed.put(id, relocated(placed, target));
+            positionsDirty = true;
+            plugin.moveBlockDisplays(id, target, false);
+        }
+    }
+
+    private void savePositions() {
+        if (!positionsDirty) return;
+        try {
+            plugin.saveState();
+            positionsDirty = false;
+        } catch (IllegalArgumentException ignored) {
+            // saveState logs the failure. Keep the dirty flag for the next checkpoint.
+        }
+    }
+
+    private static PersistentModels.Placed relocated(PersistentModels.Placed previous, Location target) {
+        return new PersistentModels.Placed(previous.id(), previous.model(), previous.world(), target.getX(), target.getY(), target.getZ(),
+            target.getYaw(), target.getPitch(), previous.headYaw(), previous.headPitch(), previous.animation(), previous.speed(),
+            previous.playing(), previous.block());
+    }
+
+    private boolean teleportBase(Mob base, Location target) {
+        movingBase = base;
+        try {
+            if (!base.teleport(target)) return false;
+            base.setVelocity(new Vector());
+            return true;
+        } finally { movingBase = null; }
+    }
+
+    CustomBlock move(String id, Location destination) {
+        var previous = saved(id);
+        if (previous == null) throw Messages.failure("error.block.missing");
+        if (previous.block().movementBase() == null) throw Messages.failure("error.block.immovable");
+        if (destination == null || !destination.isWorldLoaded()) throw Messages.failure("error.block.site");
+        destination.checkFinite();
+        var next = Position.at(destination);
+        var old = position(previous);
+        var world = destination.getWorld();
+        var target = new Location(world, next.x + .5, next.y, next.z + .5, destination.getYaw(), destination.getPitch());
+        String occupant = positions.get(next);
+        boolean sameCell = old.equals(next);
+        if (!next.world.equals(old.world) || next.y < world.getMinHeight() || next.y >= world.getMaxHeight()
+            || !world.isChunkLoaded(next.x >> 4, next.z >> 4) || !world.getWorldBorder().isInside(target)
+            || previous.block().legacyShulkerSupport() && !world.isChunkLoaded(old.x >> 4, old.z >> 4)
+            || occupant != null && !id.equals(occupant))
+            throw Messages.failure("error.block.site");
+        Material targetMaterial = target.getBlock().getType();
+        if (!targetMaterial.isAir() && !(sameCell && previous.block().legacyShulkerSupport() && targetMaterial == Material.BARRIER))
+            throw Messages.failure("error.block.site");
+        if (previous.block().collision() && !world.getNearbyEntities(
+                new BoundingBox(target.getX()-.49, target.getY(), target.getZ()-.49,
+                    target.getX()+.49, target.getY()+1, target.getZ()+.49),
+                entity -> entity instanceof org.bukkit.entity.LivingEntity && entity != movementBases.get(id)).isEmpty())
+            throw Messages.failure("error.block.site");
+        var moved = relocated(previous, target).withNativeSupport();
+
+        var base = movementBases.get(id);
+        var hitbox = hitboxes.get(id);
+        if (base != null && base.isValid() && !teleportBase(base, target)) throw Messages.failure("error.block.site");
+        try {
+            if (hitbox != null && hitbox.isValid() && !hitbox.teleport(target)) throw Messages.failure("error.block.site");
+            activate(moved, target);
+            storage.placed.put(id, moved);
+            plugin.saveState();
+        } catch (RuntimeException error) {
+            storage.placed.put(id, previous);
+            discardEntities(id);
+            var origin = location(previous);
+            if (origin.isChunkLoaded()) activate(previous, origin);
+            throw error;
+        }
+        if (previous.block().legacyShulkerSupport()) clearLegacyShulkerSupport(world.getBlockAt(old.x, old.y, old.z));
+        positions.remove(old, id);
+        positions.put(next, id);
+        plugin.moveBlockDisplays(id, target);
+        return describe(moved);
+    }
+
     boolean remove(String id) {
         var saved = saved(id);
         if (saved == null) return false;
         var at = position(saved);
         var world = plugin.getServer().getWorld(at.world);
-        if (saved.block().collision() && world == null) throw Messages.failure("error.block.world");
-        Block anchor = saved.block().collision() ? world.getBlockAt(at.x, at.y, at.z) : null;
+        boolean mayOwnBarrier = saved.block().barrier() || saved.block().legacyShulkerSupport();
+        if (mayOwnBarrier && world == null) throw Messages.failure("error.block.world");
+        Block anchor = mayOwnBarrier ? world.getBlockAt(at.x, at.y, at.z) : null;
         boolean hadBarrier = anchor != null && anchor.getType() == Material.BARRIER;
         if (hadBarrier) anchor.setType(Material.AIR, false);
         storage.placed.remove(id);
@@ -212,7 +432,7 @@ final class CustomBlocks implements Listener {
             throw error;
         }
         positions.remove(at, id);
-        discardHitbox(id);
+        discardEntities(id);
         plugin.removeInstance(id);
         return true;
     }
@@ -221,23 +441,30 @@ final class CustomBlocks implements Listener {
         var ids = List.copyOf(positions.values());
         for (String id : ids) {
             var value = saved(id);
-            if (value.block().collision() && plugin.getServer().getWorld(value.world()) == null)
+            if ((value.block().barrier() || value.block().legacyShulkerSupport()) && plugin.getServer().getWorld(value.world()) == null)
                 throw Messages.failure("error.block.world");
         }
         ids.forEach(this::remove);
     }
 
     void close() {
-        for (String id : List.copyOf(hitboxes.keySet())) discardHitbox(id);
+        followMovementBases();
+        savePositions();
+        for (String id : List.copyOf(hitboxes.keySet())) discardEntities(id);
+        for (String id : List.copyOf(movementBases.keySet())) discardEntities(id);
         mining.clear();
     }
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
     void unload(ChunkUnloadEvent event) {
-        for (var entry : List.copyOf(hitboxes.entrySet())) {
-            var position = position(saved(entry.getKey()));
+        var active = new HashSet<>(hitboxes.keySet());
+        active.addAll(movementBases.keySet());
+        for (String id : active) {
+            var placed = saved(id);
+            if (placed == null) continue;
+            var position = position(placed);
             if (position.world.equals(event.getWorld().getUID()) && position.x >> 4 == event.getChunk().getX()
-                && position.z >> 4 == event.getChunk().getZ()) discardHitbox(entry.getKey());
+                && position.z >> 4 == event.getChunk().getZ()) discardEntities(id);
         }
     }
 
@@ -285,10 +512,11 @@ final class CustomBlocks implements Listener {
                     BoundingBox.of(anchor).expand(-.001), entity -> entity instanceof org.bukkit.entity.LivingEntity).isEmpty())
                 throw Messages.failure("error.block.site");
             var previous = anchor.getState();
-            if (model.block().collidable()) anchor.setType(Material.BARRIER, false);
+            boolean barrier = model.block().collidable() && model.block().movementBase() == null;
+            if (barrier) anchor.setType(Material.BARRIER, false);
             var event = new BlockPlaceEvent(anchor, previous, clicked, stack.clone(), player, true, hand);
             try { Bukkit.getPluginManager().callEvent(event); }
-            finally { if (model.block().collidable() && anchor.getType() == Material.BARRIER) previous.update(true, false); }
+            finally { if (barrier && anchor.getType() == Material.BARRIER) previous.update(true, false); }
             if (event.isCancelled() || !event.canBuild() || !stack.equals(player.getInventory().getItem(hand))) return;
             var location = anchor.getLocation();
             location.setYaw(player.getYaw());
@@ -306,6 +534,7 @@ final class CustomBlocks implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     void useHitbox(PlayerInteractEntityEvent event) {
         String id = hitboxIds.get(event.getRightClicked().getUniqueId());
+        if (id == null) id = anchoredMobs.get(event.getRightClicked().getUniqueId());
         if (id == null) return;
         event.setCancelled(true);
         if (event.getHand() == EquipmentSlot.HAND) use(event.getPlayer(), id, event.getHand());
@@ -350,18 +579,54 @@ final class CustomBlocks implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     void damageHitbox(EntityDamageByEntityEvent event) {
         String id = hitboxIds.get(event.getEntity().getUniqueId());
+        if (id == null) id = anchoredMobs.get(event.getEntity().getUniqueId());
         if (id != null) {
             event.setCancelled(true);
-            if (event.getDamager() instanceof Player player) startMining(player, id);
+            if (event.getDamager() instanceof Player player)
+                hit(player, id, DamageType.SPEAR.equals(event.getDamageSource().getDamageType()) || holdsSpear(player));
         }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    void protectBase(EntityDamageEvent event) {
+        if (anchoredMobs.containsKey(event.getEntity().getUniqueId())) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     void attackHitbox(PrePlayerAttackEntityEvent event) {
         String id = hitboxIds.get(event.getAttacked().getUniqueId());
+        if (id == null) id = anchoredMobs.get(event.getAttacked().getUniqueId());
         if (id == null) return;
         event.setCancelled(true);
-        startMining(event.getPlayer(), id);
+        hit(event.getPlayer(), id, holdsSpear(event.getPlayer()));
+    }
+
+    private static boolean holdsSpear(Player player) {
+        return "spear".equals(ItemAction.family(player.getInventory().getItemInMainHand().getType().name()));
+    }
+
+    static HitAction hitAction(PersistentModels.BlockPlacement block, boolean spear, boolean sneaking) {
+        if (spear && block.movementBase() != null) return block.hasSulfurPhysics() ? HitAction.PUSH : HitAction.IGNORE;
+        return block.hasSulfurPhysics() && !sneaking ? HitAction.PUSH : HitAction.MINE;
+    }
+
+    private void hit(Player player, String id, boolean spear) {
+        var placed = saved(id);
+        GameMode mode = player.getGameMode();
+        if (placed == null || mode != GameMode.SURVIVAL && mode != GameMode.CREATIVE) return;
+        HitAction action = hitAction(placed.block(), spear, player.isSneaking());
+        if (action == HitAction.MINE) {
+            startMining(player, id);
+            return;
+        }
+        cancelMining(player, id);
+        if (action == HitAction.IGNORE) return;
+        Mob base = movementBases.get(id);
+        if (base == null || !base.isValid() || tick - lastImpacts.getOrDefault(id, -20L) < 6) return;
+        lastImpacts.put(id, tick);
+        Vector direction = player.getLocation().getDirection().setY(0);
+        if (direction.lengthSquared() < 1e-6) direction = new Vector(0, 0, 1);
+        base.setVelocity(direction.normalize().multiply(spear ? .92 : .62).setY(spear ? .36 : .26));
     }
 
     private void startMining(Player player, String id) {
@@ -380,7 +645,7 @@ final class CustomBlocks implements Listener {
         if (entry == null || onlyId != null && !entry.id.equals(onlyId)) return;
         mining.remove(player.getUniqueId());
         var placed = saved(entry.id());
-        if (placed != null && placed.block().collision() && placed.world().equals(player.getWorld().getUID()))
+        if (placed != null && placed.block().barrier() && placed.world().equals(player.getWorld().getUID()))
             player.sendBlockDamage(location(placed), 0, player.getEntityId());
     }
 
@@ -388,6 +653,8 @@ final class CustomBlocks implements Listener {
 
     void tick() {
         tick++;
+        followMovementBases();
+        if (tick % 40 == 0) savePositions();
         for (UUID uuid : List.copyOf(mining.keySet())) {
             Player player = plugin.getServer().getPlayer(uuid);
             var entry = mining.get(uuid);
@@ -402,7 +669,7 @@ final class CustomBlocks implements Listener {
             if (player.getGameMode() == GameMode.CREATIVE || elapsed >= placed.block().breakTicks()) {
                 cancelMining(player, null);
                 finishMining(player, placed);
-            } else if (placed.block().collision()) {
+            } else if (placed.block().barrier()) {
                 player.sendBlockDamage(location(placed), (float)elapsed / placed.block().breakTicks(), player.getEntityId());
             }
         }
@@ -414,8 +681,9 @@ final class CustomBlocks implements Listener {
         Vector direction = eye.getDirection();
         var range = player.getAttribute(Attribute.BLOCK_INTERACTION_RANGE);
         double reach = range == null ? 4.5 : range.getValue();
-        var at = position(placed);
-        var bounds = new BoundingBox(at.x, at.y, at.z, at.x + 1, at.y + 1, at.z + 1);
+        var bounds = placed.block().movementBase() == null
+            ? BoundingBox.of(location(placed).getBlock())
+            : BoundingBox.of(location(placed).add(0,.5,0), .5, .5, .5);
         var hit = bounds.rayTrace(eye.toVector(), direction, reach);
         if (hit == null) return false;
         double distance = hit.getHitPosition().distance(eye.toVector());
@@ -424,7 +692,7 @@ final class CustomBlocks implements Listener {
     }
 
     private Location location(PersistentModels.Placed placed) {
-        return new Location(plugin.getServer().getWorld(placed.world()), placed.x(), placed.y(), placed.z());
+        return new Location(plugin.getServer().getWorld(placed.world()), placed.x(), placed.y(), placed.z(), placed.yaw(), placed.pitch());
     }
 
     private void finishMining(Player player, PersistentModels.Placed placed) {
@@ -453,7 +721,7 @@ final class CustomBlocks implements Listener {
 
     private boolean isOwnedBarrier(Block block) {
         var placed = saved(id(block));
-        return placed != null && placed.block().collision() && block.getType() == Material.BARRIER;
+        return placed != null && placed.block().barrier() && block.getType() == Material.BARRIER;
     }
 
     @EventHandler(ignoreCancelled = true, priority = EventPriority.MONITOR)
@@ -497,6 +765,22 @@ final class CustomBlocks implements Listener {
         if (!(sender instanceof Player player)) throw Messages.failure("error.block.player");
         if (args.length < 2) throw Messages.failure("error.block.syntax");
         switch (args[1].toLowerCase(Locale.ROOT)) {
+            case "move" -> {
+                if (args.length != 6 && args.length != 7) throw Messages.failure("error.block.syntax");
+                var previous = saved(args[2]);
+                if (previous == null) throw Messages.failure("error.block.missing");
+                var world = plugin.getServer().getWorld(previous.world());
+                if (world == null || !world.equals(player.getWorld())) throw Messages.failure("error.block.site");
+                var direction = args.length == 7 ? facing(args[6], player.getYaw(), player.getPitch())
+                    : new Facing(previous.yaw(), previous.pitch());
+                try {
+                    var target = new Location(world, coordinate(args[3],player.getLocation().getBlockX())+.5,
+                        coordinate(args[4],player.getLocation().getBlockY()), coordinate(args[5],player.getLocation().getBlockZ())+.5,
+                        direction.yaw(), direction.pitch());
+                    move(args[2], target);
+                    player.sendMessage(plugin.menuMessage(player, "command.block.moved", args[2]));
+                } catch (NumberFormatException | ArithmeticException error) { throw Messages.failure("error.block.syntax"); }
+            }
             case "setblock" -> {
                 if (args.length != 7) throw Messages.failure("error.block.syntax");
                 var facing = facing(args[6], player.getYaw(), player.getPitch());
@@ -556,7 +840,14 @@ final class CustomBlocks implements Listener {
 
     List<String> complete(String[] args) {
         List<String> choices = List.of();
-        if (args.length == 2) choices = List.of("setblock", "give");
+        if (args.length == 2) choices = List.of("setblock", "give", "move");
+        if (args[1].equalsIgnoreCase("move")) {
+            if (args.length == 3) choices = storage.placed.values().stream()
+                .filter(value -> value.block()!=null && value.block().movementBase()!=null)
+                .map(PersistentModels.Placed::id).toList();
+            if (args.length >= 4 && args.length <= 6) choices = List.of("~");
+            if (args.length == 7) choices = List.of("auto", "north", "south", "east", "west", "up", "down");
+        }
         if (args[1].equalsIgnoreCase("give")) {
             if (args.length == 3) choices = plugin.customBlockModelIds();
             if (args.length == 4) choices = List.of("1", "16", "64");

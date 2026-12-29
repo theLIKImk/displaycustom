@@ -8,10 +8,32 @@ import java.util.*;
 
 /** Desired state survives unloaded chunks, missing model files and offline players. */
 final class PersistentModels {
-    record BlockPlacement(boolean collision, int breakTicks, double blastResistance, String components) {}
+    record BlockPlacement(boolean collision, int breakTicks, double blastResistance, String components, String movementBase,
+                          Boolean sulfurPhysics, Boolean nativeSupport) {
+        BlockPlacement(boolean collision, int breakTicks, double blastResistance, String components, String movementBase, Boolean sulfurPhysics) {
+            this(collision, breakTicks, blastResistance, components, movementBase, sulfurPhysics, null);
+        }
+        BlockPlacement(boolean collision, int breakTicks, double blastResistance, String components) {
+            this(collision, breakTicks, blastResistance, components, null, null);
+        }
+        BlockPlacement(boolean collision, int breakTicks, double blastResistance, String components, String movementBase) {
+            this(collision, breakTicks, blastResistance, components, movementBase, null);
+        }
+        boolean barrier() { return collision && movementBase == null; }
+        boolean nativeShulker() { return collision && "shulker".equals(movementBase); }
+        boolean legacyShulkerSupport() { return nativeShulker() && !Boolean.TRUE.equals(nativeSupport); }
+        boolean hasSulfurPhysics() { return Boolean.TRUE.equals(sulfurPhysics); }
+        boolean followsMob() { return nativeShulker() || hasSulfurPhysics(); }
+    }
     record Placed(String id,String model,UUID world,double x,double y,double z,float yaw,float pitch,float headYaw,float headPitch,String animation,double speed,boolean playing,BlockPlacement block) {
         Placed(String id,String model,UUID world,double x,double y,double z,float yaw,float pitch,float headYaw,float headPitch,String animation,double speed,boolean playing) {
             this(id,model,world,x,y,z,yaw,pitch,headYaw,headPitch,animation,speed,playing,null);
+        }
+        Placed withNativeSupport() {
+            if (!block.legacyShulkerSupport()) return this;
+            var migrated = new BlockPlacement(block.collision(), block.breakTicks(), block.blastResistance(),
+                block.components(), block.movementBase(), block.sulfurPhysics(), true);
+            return new Placed(id,model,world,x,y,z,yaw,pitch,headYaw,headPitch,animation,speed,playing,migrated);
         }
     }
     record Data(int version,Map<String,Placed> placed,Map<UUID,String> players) {}
@@ -29,7 +51,9 @@ final class PersistentModels {
                 if(p==null||!e.getKey().matches("[a-f0-9]{8}")||!e.getKey().equals(p.id())||p.world()==null||p.model()==null||!p.model().matches("[a-z0-9_-]{1,48}")||!Double.isFinite(p.x())||!Double.isFinite(p.y())||!Double.isFinite(p.z())||!Float.isFinite(p.yaw())||!Float.isFinite(p.pitch())||!Float.isFinite(p.headYaw())||!Float.isFinite(p.headPitch())||!Double.isFinite(p.speed())||p.speed()<.05||p.speed()>20)throw new IOException(Messages.failure("error.persist.instance",e.getKey()));
                 if (p.block() != null && (p.block().breakTicks() < 0 || p.block().breakTicks() > 12000
                     || !Double.isFinite(p.block().blastResistance()) || p.block().blastResistance() < 0
-                    || p.block().components() != null && p.block().components().length() > 8192))
+                    || p.block().components() != null && p.block().components().length() > 8192
+                    || p.block().movementBase() != null && !Set.of("shulker","sulfur_cube").contains(p.block().movementBase())
+                    || p.block().sulfurPhysics() != null && !"sulfur_cube".equals(p.block().movementBase())))
                     throw new IOException(Messages.failure("error.persist.instance", e.getKey()));
             }
             for(var e:data.players().entrySet())if(e.getKey()==null||e.getValue()==null||!e.getValue().matches("[a-z0-9_-]{1,48}"))throw new IOException(Messages.failure("error.persist.binding"));

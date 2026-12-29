@@ -73,4 +73,27 @@ class ItemActionTest {
         assertEquals("release",ItemAction.select(model,"use","BOW","test:bow"));
         assertNull(ItemAction.select(model,"hold","BOW","test:bow"));
     }
+
+    @Test void separatesEmptyAndGenericGesturesWithoutOverridingSpecificActions(){
+        var model=Model.read(new StringReader("""
+           {"version":14,"name":"gestures","parts":[
+            {"id":"hand","type":"item","heldItem":"right","position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]}],
+            "animations":{
+             "generic":{"duration":0.4,"loop":false,"tracks":{},"itemUse":{"state":"use","items":["*"]}},
+             "dig":{"duration":0.3,"loop":false,"tracks":{},"itemUse":{"state":"use","items":["display_custom:default_swing"]}},
+             "touch":{"duration":0.3,"loop":false,"tracks":{},"itemUse":{"state":"use","items":["display_custom:default_interact"]}},
+             "mine":{"duration":0.3,"loop":false,"tracks":{},"itemUse":{"state":"use","items":["#pickaxe"]}},
+             "custom":{"duration":0.3,"loop":false,"tracks":{},"itemUse":{"state":"use","items":["demo:wand"]}}
+            }}
+            """));
+        for(var material:List.of("AIR","STONE","STICK")){
+            assertEquals("dig",ItemAction.gesture(model,ItemAction.Gesture.SWING,material,null));
+            assertEquals("touch",ItemAction.gesture(model,ItemAction.Gesture.INTERACT,material,null));
+        }
+        assertNull(ItemAction.select(model,"hold","AIR",null));
+        assertNull(ItemAction.select(model,"use","AIR",null));
+        assertEquals("mine",ItemAction.gesture(model,ItemAction.Gesture.SWING,"IRON_PICKAXE",null));
+        assertEquals("custom",ItemAction.gesture(model,ItemAction.Gesture.INTERACT,"STICK","demo:wand"));
+        assertEquals("generic",ItemAction.select(model,"use","STONE",null));
+    }
 }

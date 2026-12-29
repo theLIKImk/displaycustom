@@ -10,6 +10,52 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ModelTriggersTest {
+    @Test void visibilityDemoFilesMatchTheDocumentedFourSecondCycle() throws Exception {
+        for (var entry : Map.of("shulker", "shulker", "sulfur", "sulfur_cube").entrySet()) {
+            String name = "visibility_" + entry.getKey() + "_test";
+            try (var reader = Files.newBufferedReader(Path.of("docs/examples", name + ".json"))) {
+                var model = Model.read(reader);
+                assertEquals(name, model.name());
+                assertEquals(entry.getValue(), model.block().movementBase());
+                String animation = model.block().interactAnimation();
+                var sampler = new Model.PoseSampler(model);
+                var expected = List.of(
+                    List.of("animated_lamp"),
+                    List.of("group_lower", "group_upper"),
+                    List.of("animated_lamp", "group_lower", "group_upper"),
+                    List.of());
+                for (int second = 0; second <= 4; second++) {
+                    var pose = sampler.sample(sampler.input(List.of(animation), second + .5, 0, 0, null, null));
+                    var visible = new ArrayList<String>();
+                    var controls = List.of("animated_lamp", "group_lower", "group_upper", "tagged_lamp", "hidden_descendant");
+                    for (int i = 0; i < pose.length; i++) {
+                        String id = model.parts().get(i).id();
+                        if (pose[i].motion().visible() && controls.contains(id)) visible.add(id);
+                    }
+                    assertEquals(expected.get(second % 4), visible, name + " at " + second + ".5 seconds");
+                }
+            }
+        }
+    }
+    @Test void hiddenGroupsAndPartsStayHiddenInBothPosePaths() {
+        var model = Model.read(new StringReader("""
+            {"version":15,"name":"hidden_demo",
+             "groups":[{"id":"parent","tags":["head","hidden"],"position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]},
+                       {"id":"child","group":"parent","position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]}],
+             "parts":[{"id":"nested","group":"child","position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]},
+                      {"id":"direct","tags":["hidden"],"position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]},
+                      {"id":"normal","position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]}],
+             "animations":{"show":{"duration":1,"loop":false,"tracks":{"nested":[
+                {"time":0,"visible":true,"position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]}]}}}}
+            """));
+        var clip = model.animations().get("show");
+        var sampler = new Model.PoseSampler(model);
+        var pose = sampler.sample(sampler.input(List.of("show"), 0, 0, 0, null, null));
+        for (int index = 0; index < 3; index++) {
+            assertEquals(index == 2, pose[index].motion().visible());
+            assertEquals(index == 2, model.motion(model.parts().get(index), clip, 0, false).visible());
+        }
+    }
     private static String example() throws Exception {
         return Files.readString(Path.of("docs/examples/equipment_variants.json"));
     }

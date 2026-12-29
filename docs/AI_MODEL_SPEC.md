@@ -1,7 +1,7 @@
 # Display Custom 模型 JSON 生成规范（供 AI 使用）
 
 适用 Display Custom 0.11.2 / Display Studio 0.11.1、Paper 26.3 和 Java 25。
-协议基线为 JSON `version: 7`。物品触发和手持占位符使用 v8，并行动画使用 v9，骨骼摆动物理使用 v10，部件自发光使用 v11，动作菜单使用 v12，自定义方块使用 v13，装备外观和动画组使用 v14。
+协议基线为 JSON `version: 7`。物品触发和手持占位符使用 v8，并行动画使用 v9，骨骼摆动物理使用 v10，部件自发光使用 v11，动作菜单使用 v12，自定义方块使用 v13，装备外观和动画组使用 v14，隐藏标签和移动底座使用 v15。
 
 本文可单独交给其他 AI。生成目标是本插件的展示实体组合模型，不是 Minecraft 原生资源模型 JSON、Blockbench `.bbmodel`、glTF 或 Blender 场景。
 
@@ -119,18 +119,11 @@ IRON_BLOCK GOLD_BLOCK SEA_LANTERN GLASS
 
 例如 `display_custom:colors/ff8800`。不加 `assets/`、`items/`、`.json`，不用文件绝对路径，不写资源键中的 `#`，当前引用校验不接受点号。
 
-公共颜色库有 4096 色。RGB 每通道只允许以下值：
-
-```text
-十进制：0,17,34,51,68,85,102,119,136,153,170,187,204,221,238,255
-十六进制：00,11,22,33,44,55,66,77,88,99,aa,bb,cc,dd,ee,ff
-```
-
-颜色键为 `display_custom:colors/rrggbb`，全小写。每个通道的两位十六进制必须相同，所以 ff8800、aabbcc 有效，123456 无效。任意 RGB 可按 `round(channel/17) × 17` 量化后生成引用。
+颜色资源包 v1.1 支持全部 16,777,216 种 RGB 颜色。模型键使用 `display_custom:colors/rrggbb`，例如 `display_custom:colors/123abc`。每个通道接受任意两位小写十六进制。旧文件的 `color` 字段仍按原规则迁移。
 
 也可使用 16 个命名别名：white、black、light_gray、gray、brown、lime、magenta、light_blue、red、orange、yellow、green、cyan、blue、purple、pink。
 
-公共颜色物品使用 PAPER 载体，并要求客户端已启用 `display-custom-colors-0.3.0.zip`。它不会自动随 JSON 出现。仅使用这些已安装颜色时，后续更新模型只需更新 JSON。
+公共颜色物品通常使用 PAPER 载体。新色号需要 Display Custom 0.2.1 和客户端的 `display-custom-colors-1.1.zip`。插件把超出旧 4096 色范围的模型键转换成共享模型 `display_custom:colors/rgb`，并将 RGB 值写入物品组件的第 0 个颜色项。旧色号与命名别名仍可直接引用。
 
 外部图片/模型必须有真实资源包中的物品定义、模型和贴图，不能只凭 JSON 引用生成图片。它们分别位于 `assets/<namespace>/items/`、`models/`、`textures/`。只有已经提供该资源包及合法资源键时，AI 才应引用它。资源 PNG 本身不写入模型文件。
 
@@ -455,6 +448,7 @@ Paper API 依据：[LivingEntity 身体朝向](https://jd.papermc.io/paper/26.3/
 
 - 动画可写 `"itemUse":{"state":"charge","items":["example:longbow","minecraft:bow","#bow"]}`。状态为 `hold` 握持、`charge` 蓄力、`use` 使用。每个状态与选择键的组合最多对应一个动画。匹配优先级为自定义 `item_model` ID、原版物品 ID、类别、通配符 `*`。类别为 `#sword #spear #axe #trident #mace #shield #pickaxe #fishing_rod #bow #elytra #crossbow #other`。每个规则最多 64 个选择键。
 - 物品部件可写 `"heldItem":"left"` 或 `"heldItem":"right"`，每侧最多一个。需要 `type:"item"`，并省略静态 `itemModel`。挂在对应的手臂或前臂骨骼后，按该侧原版第三人称手持变换调整局部位置、旋转和缩放，可参照 `whale_girl` 的握点。
+- 可在 `itemUse.state` 为 `use` 时用 `display_custom:default_swing` 或 `display_custom:default_interact` 声明默认挥挖和交互动画。这两个事件选择键不需要资源包。空手也能触发。物品挥动和方块右键先匹配专属物品或类别，再匹配事件选择键，最后回退到非空物品的 `*`。右键实体只使用默认交互，避免误播攻击。
 - 以右手为参考制作动作，左手触发时镜像 `left_`、`right_` 骨骼轨道。只给动作需要控制的骨骼添加轨道，以保留走跑等基础状态。
 
 ## 12. JSON v9 并行与长矛计时
@@ -561,3 +555,17 @@ Display Studio 在「展示类型」下提供「自发光」复选框。Blockben
 - `trigger` 填写已有动画 ID，将原动画的状态标签或物品触发规则配置在该动画上。无需给成员重复配置同一条规则。省略 `trigger` 时，可以用动作菜单、`/dc play <放置实例ID> attack 1` 或 API 按组名触发。
 - `sequence` 每次触发选下一段，到末尾回到第一段。顺序独立于其他模型实例。持续行走、握持和蓄力会保留本次选中的成员，直到重新进入相应触发。换绑模型或服务器重启后，顺序重新从第一段开始。已放置模型恢复时沿用之前保存的动画成员。
 - `random` 每次独立抽取，允许连续两次选中同一段。自动物品动作的成员可分别设置 `parallel`。成员省略该字段时，沿用触发动画的并行设置。
+
+## 18. JSON v15 隐藏标签与移动方块
+
+[显隐与移动底座测试](examples/visibility-movement-test.md) 提供潜影贝和硫方怪两份对照模型。
+
+部件、组和骨骼的 `tags` 可以加入 `"hidden"`，并可同时保留一个部位标签，例如 `"tags": ["arm", "hidden"]`。标记组会隐藏所有子孙部件，位置和骨骼关系仍保留。动画关键帧、动作菜单和装备规则不能显示带该标签的节点或其子孙。网页编辑器可在部位标签旁勾选「不显示」。Blockbench 可在节点属性 JSON 中设置标签。
+
+在方块模型的 `block` 对象里添加 `"movementBase": "shulker"` 或 `"movementBase": "sulfur_cube"`。重新放置以后，执行 `/dc block move <实例ID> X Y Z [朝向]`，或使用插件 API 的 `moveBlock(id, location)`。目标使用同一世界的已加载空方格。省略命令朝向时保留原朝向。实例 ID、动画设置、挖掘时间、爆炸抗性和物品组件保留，目标位置写入存档。
+
+移动方块使用无 AI 的隐形底座和随行交互区域，可由命令或 API 控制位置。固定方块省略 `movementBase`，启用碰撞时使用原有屏障。已有固定实例需重新放置才能使用新的底座。
+
+启用碰撞的潜影贝底座使用潜影贝本身的碰撞箱。客户端仍接收潜影贝的位置和碰撞状态，底座以实体隐身标志隐藏。活塞推动底座时，模型与交互位置跟随实体落点，新位置会写入存档。升级后，原放置实例在区块加载时迁移并清理旧屏障。
+
+硫方怪底座可在 `block` 中加 `"sulfurPhysics": true` 启用移动和反弹。普通攻击或长矛命中会推动底座，模型与交互区域跟随底座移动，位置会定期写入存档。启用后可用潜行加普通左键挖掘。长矛命中潜影贝或硫方怪底座均不触发挖掘。更改模型的碰撞或物理配置后重新放置方块。

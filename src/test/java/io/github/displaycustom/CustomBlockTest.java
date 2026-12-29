@@ -13,7 +13,9 @@ import static org.junit.jupiter.api.Assertions.*;
 class CustomBlockTest {
     @Test void placedBlockMetadataSurvivesRestart(@TempDir Path directory) throws Exception {
         var file = directory.resolve("instances.json");
-        var metadata = new PersistentModels.BlockPlacement(false, 45, 100, "[minecraft:damage=0]");
+        var metadata = new PersistentModels.BlockPlacement(true, 45, 100, "[minecraft:damage=0]", "sulfur_cube", true);
+        assertFalse(metadata.barrier());
+        assertTrue(new PersistentModels.BlockPlacement(true, 45, 100, null).barrier());
         var value = new PersistentModels.Placed("a123b456", "block_example", UUID.randomUUID(), -2.5, 64, .5,
             45, 0, 0, 0, "activate", 1, true, metadata);
         var before = new PersistentModels(file);
@@ -22,6 +24,58 @@ class CustomBlockTest {
         var after = new PersistentModels(file);
         after.load();
         assertEquals(value, after.placed.get(value.id()));
+    }
+
+    @Test void movementBasesRequireVersion15AndAcceptBothEntityTypes() {
+        String json = """
+            {"version":15,"name":"mobile","block":{"movementBase":"BASE"},
+             "parts":[{"id":"shell","position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]}]}
+            """;
+        for (String base : java.util.List.of("shulker", "sulfur_cube"))
+            assertEquals(base, Model.read(new StringReader(json.replace("BASE", base))).block().movementBase());
+        assertThrows(IllegalArgumentException.class, () -> Model.read(new StringReader(json.replace("BASE", "slime"))));
+        assertThrows(IllegalArgumentException.class, () -> Model.read(new StringReader(json.replace("BASE", "shulker").replace(":15", ":14"))));
+        String physics = json.replace("\"movementBase\"", "\"sulfurPhysics\":true,\"movementBase\"");
+        assertTrue(Model.read(new StringReader(physics.replace("BASE", "sulfur_cube"))).block().hasSulfurPhysics());
+        assertThrows(IllegalArgumentException.class, () -> Model.read(new StringReader(physics.replace("BASE", "shulker"))));
+    }
+
+    @Test void mobBasesCannotBeMinedWithSpearsAndShulkerUsesNativeCollision() {
+        var shulker = new PersistentModels.BlockPlacement(true, 35, 8, null, "shulker");
+        var fixed = new PersistentModels.BlockPlacement(true, 35, 8, null, "sulfur_cube");
+        var bouncing = new PersistentModels.BlockPlacement(true, 35, 8, null, "sulfur_cube", true);
+        assertFalse(shulker.barrier());
+        assertTrue(shulker.nativeShulker());
+        assertTrue(shulker.followsMob());
+        assertTrue(shulker.legacyShulkerSupport());
+        assertFalse(new PersistentModels.BlockPlacement(false, 35, 8, null, "shulker").nativeShulker());
+        assertFalse(bouncing.barrier());
+        assertFalse(fixed.followsMob());
+        assertTrue(bouncing.followsMob());
+        assertEquals(CustomBlocks.HitAction.IGNORE, CustomBlocks.hitAction(shulker, true, false));
+        assertEquals(CustomBlocks.HitAction.IGNORE, CustomBlocks.hitAction(shulker, true, true));
+        assertEquals(CustomBlocks.HitAction.MINE, CustomBlocks.hitAction(shulker, false, false));
+        assertEquals(CustomBlocks.HitAction.IGNORE, CustomBlocks.hitAction(fixed, true, false));
+        assertEquals(CustomBlocks.HitAction.PUSH, CustomBlocks.hitAction(bouncing, true, true));
+        assertEquals(CustomBlocks.HitAction.PUSH, CustomBlocks.hitAction(bouncing, false, false));
+        assertEquals(CustomBlocks.HitAction.MINE, CustomBlocks.hitAction(bouncing, false, true));
+    }
+
+    @Test void legacyShulkerSupportIsMigratedOnlyOnce(@TempDir Path directory) throws Exception {
+        var file = directory.resolve("instances.json");
+        var block = new PersistentModels.BlockPlacement(true, 35, 8, null, "shulker");
+        var old = new PersistentModels.Placed("a123b456", "example", UUID.randomUUID(), .5, 64, .5,
+            0, 0, 0, 0, null, 1, false, block);
+        var migrated = old.withNativeSupport();
+        assertTrue(old.block().legacyShulkerSupport());
+        assertFalse(migrated.block().legacyShulkerSupport());
+        assertSame(migrated, migrated.withNativeSupport());
+        var store = new PersistentModels(file);
+        store.placed.put(migrated.id(), migrated);
+        store.save();
+        var loaded = new PersistentModels(file);
+        loaded.load();
+        assertEquals(migrated, loaded.placed.get(old.id()));
     }
 
     @Test void blockModelsPermitLargeGeometryAndResourcePackContainsTheirItem() throws Exception {

@@ -63,5 +63,5 @@ export function dissolveGroup(model,id){
 }
 
 export function nodeVisible(model,node,clips,time,wrap=true){
- return [node,...ancestors(model,node)].every(target=>{let visible=true;for(const clip of clips)if(clip?.tracks?.[target.id])visible=sampleFrameState(target,clip,time,wrap).visible;return visible;});
+ return [node,...ancestors(model,node)].every(target=>{if(target.tags?.includes('hidden'))return false;let visible=true;for(const clip of clips)if(clip?.tracks?.[target.id])visible=sampleFrameState(target,clip,time,wrap).visible;return visible;});
 }

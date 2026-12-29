@@ -17,6 +17,28 @@ final class ItemAction {
 
     record Match(String name,int rank) {}
 
+    // Opt-in event selectors in the existing v8 itemUse namespace. Empty hands
+    // never match "*" and never acquire an idle hold or a charge action.
+    enum Gesture {
+        SWING("display_custom:default_swing"), INTERACT("display_custom:default_interact");
+        final String selector;
+        Gesture(String selector) { this.selector = selector; }
+    }
+
+    static String gesture(Model model, Gesture event, String material, String customId) {
+        var match = bestMatch(model, "use", material, customId);
+        if (match != null && match.rank() > 1) return match.name();
+        if (model.animations() != null) {
+            for (var entry : model.animations().entrySet()) {
+                var rule = entry.getValue().itemUse();
+                if (rule != null && "use".equals(rule.state()) && rule.items().contains(event.selector))
+                    return entry.getKey();
+            }
+        }
+        return match == null ? null : match.name();
+    }
+
+
     static int rank(String selector, String material, String customId) {
         if ("AIR".equals(material)) return 0;
         if (selector.equals(customId)) return 4;

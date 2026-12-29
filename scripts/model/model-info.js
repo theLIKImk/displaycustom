@@ -1,4 +1,9 @@
 export const ROLES=['body','head','arm','leg','foot'];
+export function validateNodeTags(tags) {
+ const checked=validateTags(tags,[...ROLES,'hidden'],2);
+ if(checked?.filter(tag=>ROLES.includes(tag)).length>1)throw Error('每个元素最多可设置一个部位标签');
+ return checked;
+}
 export const STATES=['stand','sit','walk','run','sneak','sneak_walk','climb','jump','fall','swim','fly','sleep','hurt'];
 export const INFO_FIELDS={name:['显示名称',128],author:['作者',128],description:['模型信息',2048],contact:['联系方式',256],copyright:['版权信息',1024]};
 export function validateInfo(info){

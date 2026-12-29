@@ -10,7 +10,7 @@ import org.joml.Vector3f;
 public record Model(int version, String name, List<Part> parts, Map<String, Animation> animations, List<Group> groups, Playback playback, ModelInfo info, ModelActionMenu actionMenu, BlockDefinition block, List<EquipmentAppearance> equipmentAppearance, Map<String, AnimationVariants.Group> animationGroups) {
     public static final int MAX_PARTS = 1024;
     public static final int MIN_VERSION = 1;
-    public static final int MAX_VERSION = 14;
+    public static final int MAX_VERSION = 15;
     public static final String SUPPORTED_VERSIONS = MIN_VERSION + "–" + MAX_VERSION;
     public Model(int version,String name,List<Part> parts,Map<String,Animation> animations,List<Group> groups,Playback playback,ModelInfo info,ModelActionMenu actionMenu,BlockDefinition block){this(version,name,parts,animations,groups,playback,info,actionMenu,block,null,null);}
 
@@ -26,7 +26,16 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
     public Model(int version, String name, List<Part> parts) { this(version,name,parts,null,null,null); }
     public Model(int version,String name,List<Part> parts,Map<String,Animation> animations){this(version,name,parts,animations,null,null);}
     public record BlockDefinition(Boolean collision, Integer breakTicks, Double blastResistance, String itemMaterial,
-                                  String itemModel, String interactAnimation) {
+                                  String itemModel, String interactAnimation, String movementBase, Boolean sulfurPhysics) {
+        public BlockDefinition(Boolean collision, Integer breakTicks, Double blastResistance, String itemMaterial,
+                               String itemModel, String interactAnimation) {
+            this(collision, breakTicks, blastResistance, itemMaterial, itemModel, interactAnimation, null, null);
+        }
+        public BlockDefinition(Boolean collision, Integer breakTicks, Double blastResistance, String itemMaterial,
+                               String itemModel, String interactAnimation, String movementBase) {
+            this(collision, breakTicks, blastResistance, itemMaterial, itemModel, interactAnimation, movementBase, null);
+        }
+        public boolean hasSulfurPhysics() { return Boolean.TRUE.equals(sulfurPhysics); }
         public boolean collidable() { return collision == null || collision; }
         public int miningTicks() { return breakTicks == null ? 20 : breakTicks; }
         public double resistance() { return blastResistance == null ? 6 : blastResistance; }
@@ -36,7 +45,9 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         void validate(Map<String, Animation> clips) {
             if (miningTicks() < 0 || miningTicks() > 12000 || !Double.isFinite(resistance()) || resistance() < 0
                 || !carrier().matches("[A-Z0-9_]+") || !icon().matches("display_custom:[a-z0-9_-]+(?:/[a-z0-9_-]+)*")
-                || interactAnimation != null && (clips == null || !clips.containsKey(interactAnimation))) {
+                || interactAnimation != null && (clips == null || !clips.containsKey(interactAnimation))
+                || movementBase != null && !Set.of("shulker","sulfur_cube").contains(movementBase)
+                || sulfurPhysics != null && !"sulfur_cube".equals(movementBase)) {
                 throw Messages.failure("error.block.definition");
             }
         }
@@ -151,13 +162,13 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         if (value == null || value.isJsonNull()) return;
         if (!value.isJsonObject()) throw Messages.failure("error.block.definition");
         var fields = value.getAsJsonObject();
-        for (String key : List.of("collision", "breakTicks", "blastResistance", "itemMaterial", "itemModel", "interactAnimation")) {
+        for (String key : List.of("collision", "breakTicks", "blastResistance", "itemMaterial", "itemModel", "interactAnimation", "movementBase", "sulfurPhysics")) {
             var field = fields.get(key);
             if (field == null || field.isJsonNull()) continue;
             if (!field.isJsonPrimitive()) throw Messages.failure("error.block.definition");
             var primitive = field.getAsJsonPrimitive();
             boolean valid = switch (key) {
-                case "collision" -> primitive.isBoolean();
+                case "collision", "sulfurPhysics" -> primitive.isBoolean();
                 case "breakTicks", "blastResistance" -> primitive.isNumber();
                 default -> primitive.isString();
             };
@@ -179,6 +190,7 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
             throw Messages.failure("error.model.version", version, SUPPORTED_VERSIONS);
         if (block != null) {
             if (version < 13) throw Messages.failure("error.block.version");
+            if (block.movementBase != null && version < 15) throw Messages.failure("error.block.definition");
         }
         if(info!=null){if(version<7)throw Messages.failure("error.model.info-version");info.validate();}
         if(version<3 && (groups!=null || playback!=null || parts!=null&&parts.stream().anyMatch(p->p!=null&&p.group!=null) || animations!=null&&animations.values().stream().anyMatch(a->a!=null&&a.sounds!=null)))throw Messages.failure("error.model.group-version");
@@ -187,7 +199,7 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         Set<String> ids=new HashSet<>();
         Set<String> heldHands=new HashSet<>();
         for(Part p:parts) {
-            if(p!=null)ModelInfo.validateTags(p.tags,ModelInfo.ROLES,1,version);
+            if(p!=null)ModelInfo.validateNodeTags(p.tags,version);
             if(p==null || p.id==null || !p.id.matches("[a-zA-Z0-9_-]{1,48}") || Set.of("__proto__","prototype","constructor").contains(p.id) || !ids.add(p.id))throw Messages.failure("error.model.part-id");
             if(version==1 && (p.type!=null || p.itemMaterial!=null || p.text!=null))throw Messages.failure("error.model.part-version");
             if (p.isEmissive() && version < 11) throw Messages.failure("error.model.emissive-version");
@@ -212,7 +224,7 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         if(groups!=null) {
             if(groups.size()>32)throw Messages.failure("error.model.group-limit");
             for(Group g:groups){
-                if(g!=null)ModelInfo.validateTags(g.tags,ModelInfo.ROLES,1,version);
+                if(g!=null)ModelInfo.validateNodeTags(g.tags,version);
                 if(g==null || g.id==null || !g.id.matches("[a-zA-Z0-9_-]{1,48}") || Set.of("__proto__","prototype","constructor").contains(g.id) || !ids.add(g.id))throw Messages.failure("error.model.group-id");
                 if(version<5 && (g.group!=null||g.kind!=null||g.pivot!=null||g.length!=null))throw Messages.failure("error.model.bone-version");
                 if(g.kind!=null&&!Set.of("group","bone").contains(g.kind))throw Messages.failure("error.model.node-type");
@@ -334,8 +346,8 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         return motion(part,clip,seconds,wrap,Layer.of(action,actionTime),null);
     }
     MotionState motion(Part part,Animation clip,double seconds,boolean wrap,Layer action,Layer reaction){
-        var state=layeredState(part.id,clip,seconds,wrap,action,reaction);boolean visible=state.visible,step=state.step;String segments=state.stepSegments,parent=part.group;
-        while(parent!=null){var id=parent;var g=groups.stream().filter(n->n.id.equals(id)).findFirst().orElseThrow();state=layeredState(g.id,clip,seconds,wrap,action,reaction);visible&=state.visible;step|=state.step;segments+=state.stepSegments;parent=g.group;}
+        var state=layeredState(part.id,clip,seconds,wrap,action,reaction);boolean visible=state.visible&&!ModelInfo.hidden(part.tags),step=state.step;String segments=state.stepSegments,parent=part.group;
+        while(parent!=null){var id=parent;var g=groups.stream().filter(n->n.id.equals(id)).findFirst().orElseThrow();state=layeredState(g.id,clip,seconds,wrap,action,reaction);visible&=state.visible&&!ModelInfo.hidden(g.tags);step|=state.step;segments+=state.stepSegments;parent=g.group;}
         return new MotionState(visible,step,segments);
     }
     private static MotionState layeredState(String id,Animation clip,double seconds,boolean wrap,Layer action,Layer reaction){
@@ -553,7 +565,7 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
                     }
                     TextValue text = part.entityType().equals("text")
                         ? model.layeredText(part, active, input.seconds, input.action, input.reaction) : null;
-                    result[index] = compose(part.id, local, partParents[index], text);
+                    result[index] = compose(part.id, local, partParents[index], text, ModelInfo.hidden(part.tags));
                 }
                 return result;
             }
@@ -582,7 +594,7 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
                 }
                 local.scale(s[0], s[1], s[2]);
                 if (pivot != null) local.translate(-pivot[0], -pivot[1], -pivot[2]);
-                return groupPoses[index] = compose(group.id, local, groupParents[index], null);
+                return groupPoses[index] = compose(group.id, local, groupParents[index], null, ModelInfo.hidden(group.tags));
             }
 
             private SecondaryMotion.Joint joint(int index, Physics settings, Matrix4f local) {
@@ -595,8 +607,9 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
                 return joints[index] = SecondaryMotion.step(settings, prior, elapsed, worldX, worldZ, bodyCos, bodySin);
             }
 
-            private PartPose compose(String id, Matrix4f local, int parentIndex, TextValue text) {
+            private PartPose compose(String id, Matrix4f local, int parentIndex, TextValue text, boolean hidden) {
                 var motion = layeredState(id, active, input.seconds, true, input.action, input.reaction);
+                if (hidden && motion.visible) motion = new MotionState(false, motion.step, motion.stepSegments);
                 boolean overlaid = overlay(id, input.action, input.reaction) != null;
                 if (parentIndex < 0) return new PartPose(local, motion, text, overlaid);
                 PartPose parent = group(parentIndex);

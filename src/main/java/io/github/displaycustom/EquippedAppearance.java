@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -36,7 +35,7 @@ final class EquippedAppearance {
             if (rule.item() != null) {
                 var replacement = new ItemStack(Material.matchMaterial(rule.item().material()));
                 if (rule.item().itemModel() != null)
-                    replacement.editMeta(meta -> meta.setItemModel(NamespacedKey.fromString(rule.item().itemModel())));
+                    replacement.editMeta(meta -> Palette.applyModel(meta, rule.item().itemModel()));
                 replacements.put(rule, replacement);
             }
         }

@@ -8,7 +8,7 @@ const read=path=>validateModel(JSON.parse(readFileSync(new URL('../'+path,import
 const files=['docs/examples/simple_cube.json','docs/examples/ai_items.json',
  'src/test/resources/fixtures/advanced_demo.json','src/main/resources/models/testdoll.json',
  'src/main/resources/models/whale_girl.json','src/test/resources/fixtures/action_menu_demo.json','src/main/resources/models/block_example.json',
- 'docs/examples/equipment_variants.json'];
+ 'docs/examples/equipment_variants.json','docs/examples/visibility_shulker_test.json','docs/examples/visibility_sulfur_test.json'];
 let poses=0;
 for(const file of files){
   const original=read(file);

@@ -15,11 +15,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class BuiltinExamplesTest {
     @Test void shippedExamplesPassServerValidation() throws Exception {
         var resources = new HashSet<String>();
-        try (var pack = new ZipInputStream(getClass().getResourceAsStream("/resourcepacks/display-custom-colors-0.3.0.zip"))) {
+        try (var pack = new ZipInputStream(getClass().getResourceAsStream("/resourcepacks/display-custom-colors-1.1.zip"))) {
             for (var entry = pack.getNextEntry(); entry != null; entry = pack.getNextEntry()) {
                 resources.add(entry.getName());
             }
         }
+        assertTrue(resources.contains("assets/display_custom/items/colors/rgb.json"));
         for (String name : List.of("pelican_bicycle", "testdoll", "whale_girl", "creeper_girl", "block_example")) {
             try (var reader = new InputStreamReader(
                     getClass().getResourceAsStream("/models/" + name + ".json"), StandardCharsets.UTF_8)) {

@@ -27,6 +27,9 @@ public interface DisplayCustomService {
     /** Places at the block containing location and uses its supplied yaw and pitch. */
     CustomBlock setBlock(String modelId, Location location);
 
+    /** Moves a block with a movement base to a loaded cell in the same world. Keeps its instance ID. */
+    CustomBlock moveBlock(String instanceId, Location location);
+
     Optional<CustomBlock> blockAt(Location location);
 
     Optional<CustomBlock> block(String instanceId);
