@@ -3,7 +3,7 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 
 const root=new URL('../',import.meta.url);
-const require=createRequire(new URL('editor/package.json',root));
+const require=createRequire(import.meta.url);
 const {build}=require('esbuild');
 const {zipSync}=require('fflate');
 const path=name=>fileURLToPath(new URL(name,root));

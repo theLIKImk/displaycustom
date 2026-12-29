@@ -1,8 +1,8 @@
 import {writeFile,mkdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
-import {fullColorLibraryZip,colorLibraryFiles,blockItemFiles,blockItemZip} from '../editor/src/resource-pack.js';
-import {NAMED_COLORS,allColorCodes} from '../editor/src/palette.js';
+import {fullColorLibraryZip,colorLibraryFiles,blockItemFiles,blockItemZip} from './model/resource-pack.js';
+import {NAMED_COLORS,allColorCodes} from './model/palette.js';
 
 const root=new URL('../',import.meta.url);
 for(const [path,data] of Object.entries(colorLibraryFiles())){

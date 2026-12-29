@@ -382,7 +382,7 @@ label_fade 的 END 文字在末帧完全透明，所以游戏中不可见；若�
 
 本协议没有任意网格、蒙皮、碰撞、伤害、AI 行为、实时 IK 目标、自动材质/音频下载。不要在生成文件中假定这些能力存在。资源渲染、光照和文字最终观感以 Minecraft 客户端为准。
 
-维护依据：当前项目 `editor/src/model.js`、`animation.js`、`groups.js`、`text-style.js` 与 Java `Model.java`、`DisplayCustomPlugin.java`。新增协议时应重新核对这些实现，而不是沿用外部 AI 对原版 Minecraft 模型格式的记忆。
+维护时核对 `scripts/model/` 下的模型校验、动画和组矩阵，以及 Java 的 `Model.java` 和 `DisplayCustomPlugin.java`。
 
 ## 10. JSON v7 附加信息与绑定
 

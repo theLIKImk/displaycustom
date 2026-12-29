@@ -32,10 +32,10 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: editor/package-lock.json
+          cache-dependency-path: scripts/package-lock.json
 
       - name: Install Node.js dependencies
-        run: npm ci --prefix editor --no-audit --no-fund
+        run: npm ci --prefix scripts --no-audit --no-fund
 
       - name: Generate the shared color resource pack
         run: node scripts/build-resource-pack.mjs

@@ -1,5 +1,5 @@
-import {validateModel,MATERIALS,displayType} from '../editor/src/model.js';
-import {keyColor} from '../editor/src/palette.js';
+import {validateModel,MATERIALS,displayType} from '../scripts/model/model.js';
+import {keyColor} from '../scripts/model/palette.js';
 
 const channels=['position','rotation','scale'];
 const axes=['x','y','z'];

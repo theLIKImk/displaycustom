@@ -1,24 +1,21 @@
 # Display Custom 技术文档
 
-当前插件 0.2、网页编辑器 0.11.1，支持 JSON v1–v14，运行于 Paper 26.3 / Java 25。操作见 [精简开发手册](DEV_GUIDE.md)，协议示例见 [AI 建模规范](AI_MODEL_SPEC.md)，旧行为见 [开发演进](DEV_HISTORY.md)。
+当前插件 0.2 支持 JSON v1–v14，运行于 Paper 26.3 / Java 25。操作见 [精简开发手册](DEV_GUIDE.md)，协议示例见 [AI 建模规范](AI_MODEL_SPEC.md)，旧行为见 [开发演进](DEV_HISTORY.md)。
 
 ## 1. 组件与职责
 
 | 组件 | 当前基线 | 职责 |
 | --- | --- | --- |
 | Paper 插件 | 0.2 / Java 25 / Paper 26.3 | 读取配置、管理展示实体、计算动画姿态 |
-| 网页编辑器 | 0.11.1 / Three.js / Vite | 部件编辑、动画制作、浏览器本地预览、JSON 导出 |
+| Blockbench 扩展 | Blockbench 5.x | 模型、骨骼、关键帧的编辑和 JSON 导入导出 |
 | 公共颜色包 | 0.3.0 / 资源格式 `[97,1]` | 4096 个颜色定义、16 个别名、共享立方体与白色贴图 |
-| Blender Bridge | 0.1.1 / Blender 4.5 LTS | 长方体模型导入导出、原生动画烘焙、采样误差检查 |
 | JSON 协议 | v1–v14 | 模型部件、动画、摆动物理、自发光、动作菜单、装备外观和动画组的交换格式 |
 
-组件版本独立。修改编辑器不必修改资源包；修改 JSON 协议语义则必须核对三端读取与计算代码。
+组件版本独立。修改 JSON 协议时需核对 Paper、Blockbench 和资源包脚本。
 
 ```mermaid
 flowchart LR
-    B[Blender 场景] --> C[codec.py 求值与烘焙]
-    C -->|JSON v1| J[模型 JSON v1–v14]
-    W[网页编辑器] <--> J
+    B[Blockbench 扩展] <--> J[模型 JSON v1–v14]
     J --> M[Java Model.read / validate]
     M --> I[运行时实例与动画时钟]
     I --> A[姿态工作线程]
@@ -48,22 +45,16 @@ flowchart LR
 | `src/main/java/io/github/displaycustom/PoseBlend.java` | 动画切换时变换过渡 |
 | `src/main/java/io/github/displaycustom/PersistentModels.java` | instances.json 校验、读写、临时文件替换 |
 | `src/main/resources/plugin.yml` | 命令注册、权限默认值及 admin 子权限 |
-| `editor/src/model-info.js`、`model-info-panel.js` | 附加信息、部位和状态标签 UI / 校验 |
+| `scripts/model/model-info.js` | 附加信息、部位和状态标签校验 |
 | `src/main/java/io/github/displaycustom/Palette.java` | 旧 RGB 量化、公共资源键检查 |
-| `editor/src/model.js` | 网页模型规范化和校验 |
-| `editor/src/animation.js` | 关键帧校验、插值、帧写入 |
-| `editor/src/main.js` | 编辑器交互、渲染、撤销、自动保存、导入导出 |
-| `editor/src/palette.js` | 颜色量化、别名、4096 色枚举 |
-| `editor/src/resource-pack.js` | 颜色包和模型颜色子集测试包生成 |
-| `blender_addon/display_custom_blender/codec.py` | Blender 转换、烘焙、误差检查和 JSON 往返 |
-| `blender_addon/display_custom_blender/__init__.py` | Blender 面板、操作符和属性注册 |
+| `scripts/model/model.js` | 模型规范化和校验 |
+| `scripts/model/animation.js` | 关键帧校验、插值、帧写入 |
+| `blockbench_plugin/` | Blockbench 属性编辑和模型导入导出 |
+| `scripts/model/palette.js` | 颜色量化、别名、4096 色枚举 |
+| `scripts/model/resource-pack.js` | 颜色包和模型颜色子集测试包生成 |
 | `scripts/build-resource-pack.mjs` | 完整颜色包、示例 JSON、颜色索引和 SHA-1 |
-| `scripts/build-blender-addon.mjs` | Blender 安装 ZIP、契约与示例文件 |
-| `scripts/test-blender-bridge.py` | 独立 Blender 进程测试、跨端样本与交付示例 |
-| `scripts/package-release.ps1` | 完整测试包组装 |
 
-`contract.json` 是由 JavaScript 的材质、颜色表及协议限制生成的 Blender 随包清单。
-Java、JavaScript、Python 仍各自实现校验与采样，不能把该清单当成三端共用执行库；交叉测试用于发现漂移。
+下文提到的网页编辑器和 Blender 源码路径用于查阅历史实现。
 
 ## 3. JSON 基础格式
 

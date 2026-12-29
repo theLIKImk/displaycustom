@@ -13,7 +13,7 @@
 
 启动和 `/dc reload` 均会扫描模型目录的子文件夹。加载失败会报告相对于 `models/` 的文件路径。同名文件发生冲突时，重载会保留该 ID 上一次成功加载的定义。移动内置范例到子文件夹后，重启会识别该文件。
 
-网页编辑器需 Node.js 22+，双击 `start-editor.cmd`，默认只监听 `127.0.0.1:4173`。开发构建运行根目录的 `./build.ps1`（JDK 25、Maven 3.9+、Node.js 22+）。插件用 Maven 测试，编辑器在 `editor/` 运行 `npm test` 和 `npm run build`。Blender 桥接验证单独运行。
+源码构建使用 JDK 25、Maven 3.9+ 和 Node.js 22+。服务端插件、资源包和 Blockbench 扩展的构建命令见 [仓库说明](../README.md#从源码构建)。
 
 也可用 Blockbench 编辑骨骼和关键帧，并保存 `.bbmodel` 工程。构建会把桥接插件加入测试包。[Blockbench 安装与导出说明](blockbench-bridge.md)。
 
@@ -96,7 +96,7 @@ Paper 端负责动画、绑定与实体。客户端从资源包加载贴图和�
 | 模型校验、骨骼与插值 | `Model.java`、`ModelLimits.java` |
 | 状态、物品规则与长矛 | `PlayerAnimation.java`、`ItemAction.java`、`KineticCharge.java` |
 | 持久化和可见性 | `PersistentModels.java`、`SelfBodyVisibility.java`、`BoundEquipment.java` |
-| 编辑器模型、规则、贴图 | `editor/src/model.js`、`animation.js`、`model-info-panel.js`、`resource-preview.js` |
+| Blockbench 模型、动画规则、资源包 | `blockbench_plugin/bridge.mjs` 和 `scripts/model/` |
 | 女仆模型与动作生成 | `scripts/adapt-deepseek-player.mjs`、`scripts/deepseek-item-actions.mjs` |
 
 详细格式、矩阵及历史变更见 [技术文档](TECHNICAL.md)。委托其他 AI 建模时提供 [AI 建模规范](AI_MODEL_SPEC.md)，并同时提供本文的 v9 约定。另见 [Blender 桥接](blender-bridge.md)、[开发演进](DEV_HISTORY.md) 和 [YSM 女仆造型记录](../models/deepseek_ysm-v3-changes.md)。

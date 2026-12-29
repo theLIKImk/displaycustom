@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {importProject,exportProject} from '../blockbench_plugin/bridge.mjs';
-import {nodeMatrix} from '../editor/src/groups.js';
-import {validateModel} from '../editor/src/model.js';
+import {nodeMatrix} from './model/groups.js';
+import {validateModel} from './model/model.js';
 
 const read=path=>validateModel(JSON.parse(readFileSync(new URL('../'+path,import.meta.url),'utf8')));
 const files=['docs/examples/simple_cube.json','docs/examples/ai_items.json',
