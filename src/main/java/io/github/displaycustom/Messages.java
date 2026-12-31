@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -17,9 +18,10 @@ import java.util.regex.Pattern;
 final class Messages {
     private static final String ENGLISH = "en_us";
     private static final String CHINESE = "zh_cn";
+    private static final String TRADITIONAL_CHINESE = "zh_tw";
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([0-9]{1,2})}");
     private static final Map<String, Properties> BUILTIN = Map.of(
-        ENGLISH, builtin(ENGLISH), CHINESE, builtin(CHINESE));
+        ENGLISH, builtin(ENGLISH), CHINESE, builtin(CHINESE), TRADITIONAL_CHINESE, builtin(TRADITIONAL_CHINESE));
     private final Map<String, Properties> catalogs = new HashMap<>();
     private final String serverLanguage;
     private final boolean playerLanguage;
@@ -50,6 +52,9 @@ final class Messages {
     static String normalize(String name) {
         return name == null ? "" : name.trim().toLowerCase(Locale.ROOT).replace('-', '_');
     }
+    static List<String> builtinLanguages() {
+        return List.of(CHINESE, TRADITIONAL_CHINESE, ENGLISH);
+    }
 
     String language(Locale locale) {
         if (!playerLanguage || locale == null) return serverLanguage;
@@ -57,7 +62,8 @@ final class Messages {
         if (catalogs.containsKey(exact)) return exact;
         return switch (locale.getLanguage()) {
             case "en" -> ENGLISH;
-            case "zh" -> CHINESE;
+            case "zh" -> "Hant".equals(locale.getScript()) || List.of("TW", "HK", "MO").contains(locale.getCountry())
+                ? TRADITIONAL_CHINESE : CHINESE;
             default -> serverLanguage;
         };
     }

@@ -1,0 +1,85 @@
+{
+  "version": 15,
+  "name": "bone_collision_demo",
+  "info": {
+    "name": "披风与发束碰撞测试",
+    "description": "发根固定在头骨，蓝色披风和发梢会在转身时甩开，坠落时向后飘起。"
+  },
+  "groups": [
+    {
+      "id": "torso",
+      "position": [0, 1.14, 0],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "collider": {"center": [0, 0, 0], "size": [0.52, 0.76, 0.36]}
+    },
+    {
+      "id": "head",
+      "group": "torso",
+      "position": [0, 0.57, 0],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "tags": ["head"],
+      "look": {"yawScale": 1, "pitchScale": 0.8, "maxYaw": 75, "maxUp": 38, "maxDown": 35, "lift": 0}
+    },
+    {
+      "id": "cape",
+      "kind": "bone",
+      "length": 0.68,
+      "group": "torso",
+      "position": [0, 0.39, -0.24],
+      "rotation": [0, 0, 0],
+      "scale": [1, 1, 1],
+      "physics": {
+        "frequency": 2.8, "damping": 0.62, "response": 7, "maxAngle": 45, "fallResponse": 13,
+        "contact": {
+          "targets": ["torso"],
+          "points": [[-0.21, -0.27, 0.022], [0.21, -0.27, 0.022], [-0.21, -0.65, 0.022], [0, -0.65, 0.022], [0.21, -0.65, 0.022]],
+          "margin": 0.012,
+          "turnResponse": 16
+        }
+      }
+    },
+    {
+      "id": "hair",
+      "kind": "bone",
+      "length": 0.56,
+      "group": "head",
+      "position": [0, 0.14, -0.19],
+      "rotation": [18, 0, 0],
+      "scale": [1, 1, 1],
+      "physics": {
+        "frequency": 3.2, "damping": 0.60, "response": 5, "maxAngle": 42, "fallResponse": 16,
+        "contact": {
+          "targets": ["torso"],
+          "points": [[-0.07, -0.39, 0.037], [0.07, -0.39, 0.037], [-0.07, -0.55, 0.037], [0.07, -0.55, 0.037]],
+          "margin": 0.016,
+          "turnResponse": 19
+        }
+      }
+    }
+  ],
+  "parts": [
+    {"id": "coat", "group": "torso", "material": "WHITE_CONCRETE", "position": [0, 0, 0], "rotation": [0, 0, 0], "scale": [0.52, 0.76, 0.36]},
+    {"id": "face", "group": "head", "material": "WHITE_CONCRETE", "position": [0, 0.02, 0], "rotation": [0, 0, 0], "scale": [0.42, 0.4, 0.4]},
+    {"id": "cape_top", "group": "cape", "material": "LIGHT_BLUE_CONCRETE", "position": [0, -0.17, 0], "rotation": [0, 0, 0], "scale": [0.43, 0.34, 0.044]},
+    {"id": "cape_hem", "group": "cape", "material": "BLUE_CONCRETE", "position": [0, -0.51, 0], "rotation": [0, 0, 0], "scale": [0.43, 0.34, 0.044]},
+    {"id": "hair_lock", "group": "hair", "material": "BROWN_CONCRETE", "position": [0, -0.28, 0], "rotation": [0, 0, 0], "scale": [0.15, 0.56, 0.074]},
+    {"id": "leg_left", "group": "torso", "material": "GRAY_CONCRETE", "position": [-0.14, -0.75, 0], "rotation": [0, 0, 0], "scale": [0.2, 0.76, 0.24]},
+    {"id": "leg_right", "group": "torso", "material": "GRAY_CONCRETE", "position": [0.14, -0.75, 0], "rotation": [0, 0, 0], "scale": [0.2, 0.76, 0.24]}
+  ],
+  "animations": {
+    "lean": {
+      "duration": 1.6,
+      "loop": true,
+      "tracks": {
+        "cape": [
+          {"time": 0, "position": [0, 0.39, -0.24], "rotation": [0, 0, 0], "scale": [1, 1, 1]},
+          {"time": 0.55, "position": [0, 0.39, -0.24], "rotation": [-18, 0, 0], "scale": [1, 1, 1]},
+          {"time": 1.1, "position": [0, 0.39, -0.24], "rotation": [19, 0, 0], "scale": [1, 1, 1]},
+          {"time": 1.6, "position": [0, 0.39, -0.24], "rotation": [0, 0, 0], "scale": [1, 1, 1]}
+        ]
+      }
+    }
+  }
+}

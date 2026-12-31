@@ -23,16 +23,30 @@ export const GROUP_PHYSICS_FIELDS = {
   damping: {min: .2, max: 2, step: .05, initial: .7, label: '阻尼比'},
   response: {min: .1, max: 45, step: .1, initial: 4, label: '惯性响应'},
   maxAngle: {min: 1, max: 45, step: 1, initial: 15, label: '单轴最大摆角（°）'},
+  fallResponse: {min: 0, max: 45, step: .1, initial: 0, label: '坠落上扬强度', optional: true},
+};
+export const GROUP_LOOK_FIELDS = {
+  yawScale: {min: 0, max: 1, step: 'any', initial: 1, label: '水平跟随倍率'},
+  pitchScale: {min: 0, max: 1, step: 'any', initial: 1, label: '俯仰跟随倍率'},
+  maxYaw: {min: 0, max: 180, step: 'any', initial: 180, label: '水平上限（°）'},
+  maxUp: {min: 0, max: 90, step: 'any', initial: 90, label: '抬头上限（°）'},
+  maxDown: {min: 0, max: 90, step: 'any', initial: 90, label: '低头上限（°）'},
+  lift: {min: 0, max: 4, step: 'any', initial: 0, label: '抬升补偿'},
+};
+export const CONTACT_FIELDS = {
+  margin: {min: 0, max: 1, step: 'any', initial: .02, label: '碰撞留隙'},
+  turnResponse: {min: 0, max: 45, step: 'any', initial: 5, label: '转身甩动强度'},
 };
 
-function validateGroupPhysics(value) {
+function validateGroupSettings(value, fields, setting) {
   if (value == null) return undefined;
-  if (typeof value !== 'object' || Array.isArray(value)) throw Error('组的物理设置必须是对象');
-  return Object.fromEntries(Object.entries(GROUP_PHYSICS_FIELDS).map(([key, {min, max, label}]) => {
+  if (typeof value !== 'object' || Array.isArray(value)) throw Error(setting + '必须是对象');
+  return Object.fromEntries(Object.entries(fields).filter(([key, spec]) => !spec.optional || value[key] !== undefined)
+    .map(([key, {min, max, label}]) => {
     const number = value[key];
     if (!Number.isFinite(number) || number < min || number > max) throw Error(label + '需为 ' + min + '–' + max);
     return [key, number];
-  }));
+    }));
 }
 
 export function validateModel(value) {
@@ -90,10 +104,33 @@ export function validateModel(value) {
     ids.add(g.id);if(g.kind!=null&&!['group','bone'].includes(g.kind))throw Error('节点类型需为 group 或 bone');
     if(g.length!=null&&(!Number.isFinite(g.length)||g.length<.01||g.length>32))throw Error('骨骼长度需为 0.01–32');
     const tags=validateNodeTags(g.tags);
-    const physics = validateGroupPhysics(g.physics);
-    return {...commentFields(g.comment),...(tags?{tags}:{}),...(physics?{physics}:{}),...(g.group!=null?{group:g.group}:{}),...(g.pivot?{pivot:vector(g.pivot,-positionLimit,positionLimit,'支点')}:{}),...(g.kind?{kind:g.kind}:{}),...(g.length!=null?{length:g.length}:{}),id:g.id,position:vector(g.position,-positionLimit,positionLimit,'组位置'),rotation:vector(g.rotation,-360,360,'组旋转'),scale:vector(g.scale,.01,scaleLimit,'组尺寸')};
+    const physics = validateGroupSettings(g.physics, GROUP_PHYSICS_FIELDS, '组的物理设置');
+    const look = validateGroupSettings(g.look, GROUP_LOOK_FIELDS, '组的独立视角设置');
+    const collider = g.collider == null ? undefined : {
+      center: vector(g.collider.center, -32, 32, '碰撞盒中心'),
+      size: vector(g.collider.size, .01, 32, '碰撞盒尺寸'),
+    };
+    const rawContact = g.physics?.contact;
+    if (rawContact != null) {
+      const contact = validateGroupSettings(rawContact, CONTACT_FIELDS, '骨骼碰撞设置');
+      const {targets, points} = rawContact;
+      if (!Array.isArray(targets) || !targets.length || targets.length > 4 || new Set(targets).size !== targets.length
+        || targets.some(id => typeof id !== 'string') || !Array.isArray(points) || !points.length || points.length > 8)
+        throw Error('骨骼碰撞需设置 1–4 个不同的碰撞盒和 1–8 个探测点');
+      physics.contact = {...contact, targets: [...targets], points: points.map(point => vector(point, -32, 32, '骨骼探测点'))};
+    }
+    return {...commentFields(g.comment),...(tags?{tags}:{}),...(physics?{physics}:{}),...(look?{look}:{}),...(collider?{collider}:{}),...(g.group!=null?{group:g.group}:{}),...(g.pivot?{pivot:vector(g.pivot,-positionLimit,positionLimit,'支点')}:{}),...(g.kind?{kind:g.kind}:{}),...(g.length!=null?{length:g.length}:{}),id:g.id,position:vector(g.position,-positionLimit,positionLimit,'组位置'),rotation:vector(g.rotation,-360,360,'组旋转'),scale:vector(g.scale,.01,scaleLimit,'组尺寸')};
   });
   for(const g of groups){const seen=new Set([g.id]);let parent=g.group;while(parent){if(seen.has(parent))throw Error('组或骨骼不能循环嵌套');seen.add(parent);const ancestor=groups.find(n=>n.id===parent);if(!ancestor)throw Error('父组不存在');parent=ancestor.group;if(seen.size>32)throw Error('嵌套层级过深');}}
+  const groupById = new Map(groups.map(g => [g.id, g]));
+  for (const group of groups) {
+    if (group.collider) {
+      for (let node = group; node; node = groupById.get(node.group))
+        if (node.physics) throw Error('碰撞盒需设置在没有摆动物理的分支上');
+    }
+    if (group.physics?.contact?.targets.some(id => !groupById.get(id)?.collider))
+      throw Error('骨骼碰撞引用了没有碰撞盒的组');
+  }
   for(const p of parts)if(p.group!=null&&!groups.some(g=>g.id===p.group))throw Error('元素引用不存在的组');
   const animations=validateAnimations(value.animations,[...parts,...groups],{positionLimit,scaleLimit});
   const equipmentAppearance = validateEquipmentAppearance(value.equipmentAppearance, ids, heldHands);
@@ -115,7 +152,7 @@ export function validateModel(value) {
   const itemBinding=heldHands.size||Object.values(animations??{}).some(clip=>clip.itemUse);
   const parallel=Object.values(animations??{}).some(clip=>clip.parallel!=null||clip.itemUse?.timing||clip.tags?.includes('hurt'));
   const hidden=[...parts,...groups].some(node=>node.tags?.includes('hidden'));
-  const formatVersion = hidden || block?.movementBase ? 15 : equipmentAppearance || animationGroups ? 14 : block ? 13 : actionMenu ? 12 : parts.some(part=>part.emissive) ? 11 : groups.some(group=>group.physics) ? 10
+  const formatVersion = hidden || block?.movementBase || groups.some(group=>group.look || group.collider || group.physics?.contact) ? 15 : equipmentAppearance || animationGroups ? 14 : block ? 13 : actionMenu ? 12 : parts.some(part=>part.emissive) ? 11 : groups.some(group=>group.physics) ? 10
     : parallel ? 9 : itemBinding ? 8 : tagged ? 7 : motion ? 6 : modern ? 5 : parts.some(p=>p.textStyle) ? 4
     : extended ? 3 : parts.some(p=>p.type!=null||p.itemMaterial!=null||p.text!=null) ? 2 : 1;
   const version = Math.max(value.version, formatVersion);

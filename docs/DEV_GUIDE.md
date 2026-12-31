@@ -1,12 +1,12 @@
 # Display Custom 开发手册
 
-适用插件 **0.2.1**、网页编辑器 **0.11.1**、Paper **26.3**、Java **25**。支持模型 JSON **v1–v15**。本文汇总当前行为，旧版本细节与实现依据见文末。
+适用插件 **0.2.2**、网页编辑器 **0.11.1**、Paper **26.3**、Java **25**。支持模型 JSON **v1–v15**。本文汇总当前行为，旧版本细节与实现依据见文末。
 
 ## 安装、验证与构建
 
-1. 停服，移出旧版 Display Custom JAR，安装 `display-custom-0.2.1.jar` 后重启。
+1. 停服，移出旧版 Display Custom JAR，安装 `display-custom-0.2.2.jar` 后重启。
 2. 将 `<name>.json` 放进 `plugins/DisplayCustom/models/` 或任意层级的子文件夹。模型 ID 仍为文件名，例如 `models/角色/creeper_girl.json` 使用 `creeper_girl`。所有文件夹中的 ID 必须唯一。客户端手动启用对应资源包，资源预览则在编辑器内单独导入 ZIP。
-3. 执行 `/dc reload`，确认输出包含 `自定义展示实体 0.2.1 · JSON v1–15`。已有实例持有旧定义，重新生成或绑定后才能看到改动。
+3. 执行 `/dc reload`，确认输出包含 `自定义展示实体 0.2.2 · JSON v1–15`。已有实例持有旧定义，重新生成或绑定后才能看到改动。
 4. 用 `/dc modelinfo <模型名>` 核对动画、标签、物品规则和握点。用 `/dc spawn <模型名>` 测试放置动画，或用 `/dc use <模型名>` 测试玩家状态。
 
 服务端启动时安装内置范例 `pelican_bicycle`、`testdoll` 和 `whale_girl`。`/dc spawn` 默认生成鹈鹕骑车，展示实体采用客户端环境光。升级时，与旧版原件一致的范例会移到插件数据目录的 `retired-examples/`，管理员修改过的文件继续留在 `models/`。
@@ -23,11 +23,13 @@
 
 查看界面使用 `displaycustom.ui`（默认所有玩家），绑定另需 `displaycustom.use`。模型缩略图显示基础姿态。复杂模型会在缩略图中省略部分细节，客户端仍需加载模型使用的资源包。
 
-以下权限省略统一前缀 `displaycustom.`。默认开放 `info`，其余操作需 OP 或相应权限。
+以下权限省略统一前缀 `displaycustom.`。默认开放 `info`、`ui` 和 `menu`。其他命令需 OP 或相应权限。
+
+`/dc help` 按当前权限列出命令。可用 `/dc help <分类>` 单独查看 `info`、`player`、`models`、`blocks` 或 `admin`。游戏聊天中的分类可点击跳转，命令可点击填入输入框。青色为命令，白色为参数，灰色为说明。
 
 | 命令 | 权限 | 行为 |
 | --- | --- | --- |
-| `/dc help`、`pack`、`list`、`modelinfo <模型名>` | `info` | 帮助、资源包说明、实例与模型信息 |
+| `/dc help [分类]`、`version`、`about`、`pack`、`list`、`modelinfo <模型名>` | `info` | 帮助、版本与项目信息、资源包说明、实例与模型信息 |
 | `/dc spawn [模型名]` | `spawn` | 在玩家位置按身体水平朝向生成 |
 | `/dc block setblock X Y Z <模型ID> <朝向>`、`/dc block give <模型ID> <数量>[组件]` | `block` | 默认 OP。直接放置自定义方块，或给予可右键放置的物品 |
 | `/dc block move <实例ID> X Y Z [朝向]` | `block` | 移动配置了隐形底座的方块到同一世界的已加载空方格 |
@@ -35,7 +37,15 @@
 | `/dc takeoff`、`/dc showmemodel` | `use` | 卸载自身模型或切换自见模式 |
 | `/dc play <实例ID> <动画名> <倍速>`、`/dc stop <实例ID>` | `play` / `stop` | 手动播放或停止放置实例。倍速 0.05–20 |
 | `/dc remove <实例ID>`、`/dc clear` | `remove` / `clear` | 删除指定实例或全部模型、绑定记录 |
-| `/dc reload`、`/dc itemtest [模型名]` | `reload` / `itemtest` | 重读模型与配置，或获取材质测试物品 |
+| `/dc reload` | `reload` | 重载模型、配置和语言文件 |
+| `/dc debug playerstatus` | `admin` | 全局切换调试面板，显示对应玩家的状态及动画 |
+| `/dc debug modelIDTag` | `admin` | 全局切换模型顶部的小标签，显示可用于 `/dc play`、`/dc menu` 的实例 ID |
+
+两个调试开关各自保存到 `plugins/DisplayCustom/instances.json`，重启后自动恢复。旧存档默认关闭两项。调试面板对其他玩家可见。它显示基础与并行动画，独占时显示独占动画，死亡期间可显示死亡动画。
+
+### 语言文件
+
+默认安装简体中文 `zh_cn.properties`、繁体中文 `zh_tw.properties` 和英语 `en_us.properties`，位于 `plugins/DisplayCustom/lang/`。在 `config.yml` 中将 `language` 设置为服务端默认语言，设为 `use-player-locale: true` 时优先使用玩家的客户端语言。自定义翻译使用 UTF-8 的 `.properties`，保留消息键及 `{0}` 等参数。执行 `/dc reload` 应用更改。
 
 ### 自定义方块范例
 
@@ -44,10 +54,6 @@
 `/dc block give block_example 2[minecraft:custom_name={text:"机关"}]` 可在给予时指定原版物品组件。物品外观根据模型的 `itemModel` 写入。已放置方块会在 `instances.json` 里保存落点、朝向和实例 ID。固定碰撞方块在屏障上挖掘，无碰撞方块对准交互区域挖掘。爆炸按自定义抗性与落点距离判定，并检查原版方块遮挡。
 
 启用碰撞的潜影贝底座可站立，受到活塞推动时显示与交互会跟随。启用 `sulfurPhysics` 的硫方怪可以被推动和反弹，潜行加普通左键可挖掘。长矛命中两种底座均不启动挖掘。[放置与测试步骤](examples/visibility-movement-test.md)
-| `/dc debug playerstatus` | `admin` | 全局切换调试面板，显示其归属玩家的状态及动画 |
-| `/dc debug modelIDTag` | `admin` | 全局切换模型顶部的小标签，显示可用于 `/dc play`、`/dc menu` 的实例 ID |
-
-调试面板对其他玩家可见，本人看不到自己的面板。它显示基础与并行动画，独占时只显示独占动画，死亡期间可显示死亡动画。文字每 tick 检查、变化时更新，面板位置约每 10 tick 刷新。
 
 ## 模型协议速查
 

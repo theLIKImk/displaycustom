@@ -40,6 +40,8 @@ import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractAtEntityEvent;
 import org.bukkit.event.player.PlayerRiptideEvent;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.joml.Matrix4f;
 
 public final class DisplayCustomPlugin extends JavaPlugin implements CommandExecutor, TabCompleter, Listener {
@@ -51,8 +53,6 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
     private final Map<String, AnimationVariants> unloadedVariants = new HashMap<>();
     private final Map<UUID,String> worn = new HashMap<>();
     private final Map<UUID,DebugPanel> debugPanels = new HashMap<>();
-    private boolean debugEnabled;
-    private boolean modelIdTagsEnabled;
     private Path modelDir;
     private Messages messages;
     private PersistentModels storage;
@@ -221,7 +221,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
     String msg(CommandSender sender,String key,Object... values){return messages.text(locale(sender),key,values);}
     private void tell(CommandSender sender,String key,Object... values){sender.sendMessage(msg(sender,key,values));}
     private void reloadMessages() throws IOException {
-        for(String locale:List.of("zh_cn","en_us")){
+        for(String locale:Messages.builtinLanguages()){
             String resource="lang/"+locale+".properties";
             if(!Files.exists(getDataFolder().toPath().resolve(resource)))saveResource(resource,false);
         }
@@ -282,10 +282,19 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
 
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         String action=args.length==0?"help":args[0].toLowerCase(Locale.ROOT);
-        if(!allowed(sender,action)){tell(sender, "command.permission", action);return true;}
+        String permission = commandPermission(action);
+        if (permission == null) { tell(sender, "command.unknown", action); return true; }
+        if(!allowed(sender,action)){tell(sender, "command.permission", permission.substring("displaycustom.".length()));return true;}
         try {
-            if (args.length == 0) { help(sender); return true; }
-            switch (args[0].toLowerCase(Locale.ROOT)) {
+            switch (action) {
+                case "help" -> {
+                    if (args.length > 2) throw Messages.failure("error.command.usage", "help [" + String.join("|", CommandHelp.categories(sender)) + "]");
+                    CommandHelp.show(this, sender, args.length == 2 ? args[1].toLowerCase(Locale.ROOT) : null);
+                }
+                case "version", "about" -> {
+                    if (args.length != 1) throw Messages.failure("error.command.usage", action);
+                    showAbout(sender, action.equals("about"));
+                }
                 case "spawn" -> {
                     if (!(sender instanceof Player player)) throw Messages.failure("error.spawn.player");
                     Model model = models.get(args.length > 1 ? args[1] : DEFAULT_MODEL);
@@ -294,17 +303,6 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
                     String id = spawnPlaced(model,origin,PlayerAnimation.relativeYaw(player.getYaw(),origin.getYaw()),player.getPitch(),true);
                     tell(sender, "command.spawn.ok", model.name(), id, model.parts().size());
                     if (model.parts().stream().anyMatch(p -> p.itemModel() != null)) tell(sender, "command.spawn.resources");
-                }
-                case "itemtest" -> {
-                    if (!(sender instanceof Player player)) throw Messages.failure("error.itemtest.player");
-                    Model m = models.get(args.length > 1 ? args[1] : DEFAULT_MODEL);
-                    if (m == null) throw Messages.failure("error.model.missing");
-                    Model.Part p = m.parts().stream().filter(v -> v.entityType().equals("item")).findFirst().orElseThrow(() -> Messages.failure("error.itemtest.part"));
-                    ItemStack ordinary = new ItemStack(Material.PAPER);
-                    ItemStack custom = customItem(p);
-                    custom.editMeta(meta -> meta.displayName(Component.text(msg(sender, "command.itemtest.label", m.name(), p.id()))));
-                    player.getInventory().addItem(ordinary, custom).values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
-                    tell(sender, "command.itemtest.ok");
                 }
                 case "pack" -> {
                     tell(sender, "command.pack");
@@ -340,15 +338,18 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
                 }
                 case "debug" -> {
                     if (args.length != 2) throw Messages.failure("error.debug.syntax");
+                    var debug = storage.debug();
                     switch (args[1].toLowerCase(Locale.ROOT)) {
                         case "playerstatus" -> {
-                            debugEnabled = !debugEnabled;
-                            tell(sender, debugEnabled ? "command.debug.on" : "command.debug.off");
+                            boolean enabled = !debug.playerStatus();
+                            saveDebug(new PersistentModels.Debug(enabled, debug.modelIdTag()));
+                            tell(sender, enabled ? "command.debug.on" : "command.debug.off");
                         }
                         case "modelidtag" -> {
-                            modelIdTagsEnabled = !modelIdTagsEnabled;
-                            if (!modelIdTagsEnabled) instances.values().forEach(Instance::removeModelIdTag);
-                            tell(sender, modelIdTagsEnabled ? "command.debug.model-id.on" : "command.debug.model-id.off");
+                            boolean enabled = !debug.modelIdTag();
+                            saveDebug(new PersistentModels.Debug(debug.playerStatus(), enabled));
+                            if (!enabled) instances.values().forEach(Instance::removeModelIdTag);
+                            tell(sender, enabled ? "command.debug.model-id.on" : "command.debug.model-id.off");
                         }
                         default -> throw Messages.failure("error.debug.syntax");
                     }
@@ -402,21 +403,35 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
                     }
                     tell(sender, "command.complete", args[0], args[1]);
                 }
-                default -> help(sender);
+                default -> tell(sender, "command.unknown", action);
             }
         } catch (IllegalArgumentException | IOException e) { tell(sender, "command.failed", messages.error(locale(sender),e)); }
         return true;
     }
 
-    private void help(CommandSender s) {
-        tell(s,"command.help",msg(s,"plugin.name"));
-        if (allowed(s, "menu")) tell(s, "error.menu.syntax");
-        if (allowed(s, "block")) tell(s, "error.block.syntax");
-        if (allowed(s, "ui")) tell(s, "error.ui.syntax");
+    private void showAbout(CommandSender sender, boolean about) {
+        var meta = getPluginMeta();
+        sender.sendMessage(CommandHelp.title(msg(sender, "about.title", msg(sender, "plugin.name"), meta.getVersion())));
+        if (about) sender.sendMessage(Component.text(msg(sender, "about.description"), NamedTextColor.WHITE));
+        sender.sendMessage(Component.text(msg(sender, "about.platform", meta.getAPIVersion(), getServer().getMinecraftVersion()), NamedTextColor.GRAY));
+        sender.sendMessage(Component.text(msg(sender, "about.models", Model.SUPPORTED_VERSIONS), NamedTextColor.GRAY));
+        if (about && meta.getWebsite() != null) {
+            sender.sendMessage(Component.text(msg(sender, "about.repository", meta.getWebsite()), NamedTextColor.AQUA)
+                .clickEvent(ClickEvent.openUrl(meta.getWebsite())));
+        }
     }
-    private static boolean allowed(CommandSender sender,String action){
-        if(sender.hasPermission("displaycustom.admin"))return true;
-        return switch(action){case "help","pack","modelinfo","list"->sender.hasPermission("displaycustom.info");case "use","takeoff","showmemodel"->sender.hasPermission("displaycustom.use");case "debug"->sender.hasPermission("displaycustom.admin");case "ui","block","menu","spawn","remove","play","stop","clear","reload","itemtest"->sender.hasPermission("displaycustom."+action);default->false;};
+    private static String commandPermission(String action) {
+        return switch(action) {
+            case "help", "version", "about", "pack", "modelinfo", "list" -> "displaycustom.info";
+            case "use", "takeoff", "showmemodel" -> "displaycustom.use";
+            case "debug" -> "displaycustom.admin";
+            case "ui", "block", "menu", "spawn", "remove", "play", "stop", "clear", "reload" -> "displaycustom." + action;
+            default -> null;
+        };
+    }
+    static boolean allowed(CommandSender sender, String action) {
+        String permission = commandPermission(action);
+        return permission != null && (sender.hasPermission("displaycustom.admin") || sender.hasPermission(permission));
     }
 
     private void openPlayerModelList(CommandSender sender, String[] args) {
@@ -444,7 +459,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
     }
 
     String selectedPlayerModel(Player player) { return storage.players.get(player.getUniqueId()); }
-    private static boolean canUseOthers(CommandSender sender){return sender.hasPermission("displaycustom.admin")||sender.hasPermission("displaycustom.use.others");}
+    static boolean canUseOthers(CommandSender sender){return sender.hasPermission("displaycustom.admin")||sender.hasPermission("displaycustom.use.others");}
     private PersistentModels.Placed record(String id,Instance i){
         Location l=i.origin;
         var saved = storage.placed.get(id);
@@ -452,6 +467,14 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
     }
     private void beginBlend(Instance i){i.blendFrom.clear();i.blendFrom.putAll(i.matrices);i.blendStart=tick;}
     void saveState(){try{storage.save();}catch(IOException e){getLogger().severe(msg(null, "log.save", e.getMessage()));throw Messages.failure("error.persist.save");}}
+    private void saveDebug(PersistentModels.Debug next) {
+        try {
+            storage.saveDebug(next);
+        } catch (IOException error) {
+            getLogger().severe(msg(null, "log.save", error.getMessage()));
+            throw Messages.failure("error.debug.save");
+        }
+    }
     private void restorePlaced(){
         for(var saved:storage.placed.values()){
             World world=getServer().getWorld(saved.world());Model model=models.get(saved.model());
@@ -506,7 +529,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
             saveState();
         }
     }
-    private static boolean hasHead(Model m){return m.parts().stream().anyMatch(p->p.tags()!=null&&p.tags().contains("head"))||m.groups()!=null&&m.groups().stream().anyMatch(g->g.tags()!=null&&g.tags().contains("head"));}
+    private static boolean hasHead(Model m){return m.parts().stream().anyMatch(p->p.tags()!=null&&p.tags().contains("head"))||m.groups()!=null&&m.groups().stream().anyMatch(g->g.look()!=null||g.tags()!=null&&g.tags().contains("head"));}
     private String text(CommandSender sender,String value){return value==null||value.isBlank()?msg(sender,"info.blank"):value;}
     private void showModelInfo(CommandSender sender,Model m){
         tell(sender,"info.id",m.name(),m.version());
@@ -632,7 +655,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
     }
     /** Per-player self status panel: anchored to the player's body, visible to everyone except the owner. */
     private void renderDebugPanels(){
-        if(!debugEnabled){
+        if(!storage.debug().playerStatus()){
             if(debugPanels.isEmpty())return;
             new ArrayList<>(debugPanels.keySet()).forEach(this::removeDebugPanel);
             return;
@@ -1565,8 +1588,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
                 }
                 i.previousSoundTime=seconds;
             }
-            boolean settling = i.secondaryMotion != null && i.secondaryMotion.moving();
-            if (rendered && (animated || i.owner != null || settling)) {
+            if (rendered && (animated || i.owner != null || needsPlacedPhysics(i))) {
                 boolean finishedBase = !animated && i.owner == null && !Double.isNaN(i.dormantFinalTime);
                 updatePose(i, finishedBase ? i.dormantFinalTime : seconds, animated || finishedBase, jobs);
             }
@@ -1579,7 +1601,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
                 String id=i.owner==null?entry.getKey():worn.getOrDefault(i.owner,entry.getKey());removeInstance(id);getLogger().warning(msg(null, "log.instance-cleanup", id, messages.error(null,error)));
                 continue;
             }
-            if (modelIdTagsEnabled) {
+            if (storage.debug().modelIdTag()) {
                 try { updateModelIdTag(instanceId, i); }
                 catch (RuntimeException error) {
                     i.removeModelIdTag();
@@ -1588,10 +1610,19 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
             }
         }
         if (jobs != null && !jobs.isEmpty()) submitPoseBatch(jobs);
-        if(debugEnabled)for(var entry:debugPanels.entrySet()){
+        if(storage.debug().playerStatus())for(var entry:debugPanels.entrySet()){
             Player player=getServer().getPlayer(entry.getKey());
             if(player!=null&&player.isOnline())updateDebugText(player,entry.getValue());
         }
+    }
+
+    private static boolean needsPlacedPhysics(Instance instance) {
+        if (!instance.sampler.hasPhysics) return false;
+        var motion = instance.secondaryMotion;
+        if (motion == null || motion.moving() || instance.readyPose != null) return true;
+        var origin = instance.origin;
+        return !motion.body().samePlacement(origin.getWorld().getUID(), origin.getX(), origin.getY(),
+            origin.getZ(), origin.getYaw(), false);
     }
 
     private void submitPoseBatch(List<PoseJob> candidates) {
@@ -1803,7 +1834,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
             }
         }
         if (!blending) i.blendFrom.clear();
-        if (i.owner != null || modelIdTagsEnabled) i.nametagTop = i.model.topHeight(i.matrices, i.origin.getPitch());
+        if (i.owner != null || storage.debug().modelIdTag()) i.nametagTop = i.model.topHeight(i.matrices, i.origin.getPitch());
         i.displayedPose = pose;
         i.secondaryMotion = pose.motion;
         i.heldDirty = false;
@@ -1863,8 +1894,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         poseSamplers.clear();
         getServer().getServicesManager().unregisterAll(this);
         new ArrayList<>(instances.keySet()).forEach(this::removeInstance);
-        modelIdTagsEnabled = false;
-        debugEnabled=false;debugPanels.values().forEach(DebugPanel::remove);debugPanels.clear();
+        debugPanels.values().forEach(DebugPanel::remove);debugPanels.clear();
     }
     @Override public List<String> onTabComplete(CommandSender s, Command c, String alias, String[] a) {
         if (a.length >= 2 && "block".equalsIgnoreCase(a[0])) {
@@ -1872,8 +1902,9 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         }
         if (a.length == 2 && "ui".equalsIgnoreCase(a[0]))
             return allowed(s,"ui") && "playermodellist".startsWith(a[1].toLowerCase(Locale.ROOT)) ? List.of("playerModelList") : List.of();
-        Collection<String> choices = a.length == 1 ? List.of("spawn", "block", "itemtest", "pack", "modelinfo", "use", "ui", "menu", "takeoff", "showmemodel", "debug", "list", "reload", "play", "stop", "remove", "clear")
-            : a.length == 2 ? (a[0].equalsIgnoreCase("debug") ? List.of("playerstatus", "modelIDTag") : List.of("spawn", "itemtest", "modelinfo", "use").contains(a[0].toLowerCase(Locale.ROOT)) ? models.keySet() : List.of("play", "stop", "remove").contains(a[0].toLowerCase(Locale.ROOT)) ? instances.keySet() : List.of()) : List.of();
+        Collection<String> choices = a.length == 1 ? CommandHelp.COMMANDS
+            : a.length == 2 ? (a[0].equalsIgnoreCase("debug") ? List.of("playerstatus", "modelIDTag") : List.of("spawn", "modelinfo", "use").contains(a[0].toLowerCase(Locale.ROOT)) ? models.keySet() : List.of("play", "stop", "remove").contains(a[0].toLowerCase(Locale.ROOT)) ? instances.keySet() : List.of()) : List.of();
+        if (a.length == 2 && a[0].equalsIgnoreCase("help")) choices = CommandHelp.categories(s);
         if(a.length == 3 && a[0].equalsIgnoreCase("play")) {
             var instance = instances.get(a[1]);
             if(instance != null)choices = instance.model.playableAnimations().keySet();

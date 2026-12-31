@@ -1,14 +1,15 @@
 name: DisplayCustom
 prefix: 自定义展示实体
-version: '0.2.1'
+version: '0.2.2'
 main: io.github.displaycustom.DisplayCustomPlugin
 api-version: '26.3'
 description: 自定义展示实体 · Multipart display models and animations
+website: https://github.com/theLIKImk/displaycustom
 softdepend: [DisplayCustomGGUI]
 commands:
   dc:
     description: Manage display models and player bindings
-    usage: /dc <spawn|block|itemtest|pack|modelinfo|use|ui|menu|takeoff|showmemodel|debug|list|remove|clear|play|stop|reload>
+    usage: /dc help
 permissions:
   displaycustom.admin:
     default: op
@@ -25,10 +26,9 @@ permissions:
       displaycustom.stop: true
       displaycustom.clear: true
       displaycustom.reload: true
-      displaycustom.itemtest: true
       displaycustom.debug: true
   displaycustom.info:
-    description: 查看帮助、模型信息、列表和资源包说明
+    description: 查看帮助、插件版本、项目信息、模型信息、列表和资源包说明
     default: true
   displaycustom.use:
     description: 绑定、卸载自己的模型及 /dc showmemodel 切换
@@ -62,9 +62,6 @@ permissions:
     default: op
   displaycustom.reload:
     description: 重载模型定义
-    default: op
-  displaycustom.itemtest:
-    description: 获取测试物品
     default: op
   displaycustom.debug:
     description: 使用 /dc debug playerstatus 全局开关玩家状态调试面板（保留兼容，推荐直接用 admin）

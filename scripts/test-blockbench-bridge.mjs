@@ -8,7 +8,8 @@ const read=path=>validateModel(JSON.parse(readFileSync(new URL('../'+path,import
 const files=['docs/examples/simple_cube.json','docs/examples/ai_items.json',
  'src/test/resources/fixtures/advanced_demo.json','src/main/resources/models/testdoll.json',
  'src/main/resources/models/whale_girl.json','src/test/resources/fixtures/action_menu_demo.json','src/main/resources/models/block_example.json',
- 'docs/examples/equipment_variants.json','docs/examples/visibility_shulker_test.json','docs/examples/visibility_sulfur_test.json'];
+ 'docs/examples/equipment_variants.json','docs/examples/visibility_shulker_test.json','docs/examples/visibility_sulfur_test.json',
+ 'docs/examples/bone_collision_demo.json'];
 let poses=0;
 for(const file of files){
   const original=read(file);
@@ -22,10 +23,14 @@ for(const file of files){
   assert.equal(restored.version, original.version < 5 ? 5 : original.version);
   for (const node of original.groups ?? []) {
     assert.deepEqual(restored.groups.find(group => group.id === node.id)?.physics, node.physics);
+    assert.deepEqual(restored.groups.find(group => group.id === node.id)?.look, node.look);
+    assert.deepEqual(restored.groups.find(group => group.id === node.id)?.collider, node.collider);
+    assert.deepEqual(restored.groups.find(group => group.id === node.id)?.tags, node.tags);
   }
   for(const [index,part] of original.parts.entries()){
     assert.equal(restored.parts[index].itemModel,part.itemModel);
     assert.equal(restored.parts[index].heldItem,part.heldItem);
+    assert.deepEqual(restored.parts[index].tags,part.tags);
     assert.deepEqual(restored.parts[index].textStyle,part.textStyle);
   }
   for(const [name,clip] of Object.entries(original.animations??{})){

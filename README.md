@@ -37,7 +37,7 @@
 
 [模型库](https://github.com/theLIKImk/displaycustom-models).
 
-当前插件 0.2.1 支持 JSON v1–v15。装备外观、动画组、隐藏标签和移动底座可在 Blockbench 中配置。[模型协议](docs/AI_MODEL_SPEC.md) · [显隐与移动测试](docs/examples/visibility-movement-test.md)
+当前插件 0.2.2 支持 JSON v1–v15。装备外观、动画组、隐藏标签和移动底座可在 Blockbench 中配置。[模型协议](docs/AI_MODEL_SPEC.md) · [显隐与移动测试](docs/examples/visibility-movement-test.md)
 
 颜色包 v1.1 支持 16,777,216 种 RGB。模型可使用 `display_custom:colors/123abc`，其中六位十六进制可按需替换。旧色号和命名别名继续可用。[颜色资源包](https://github.com/theLIKImk/displaycustom/releases/tag/assets)
 
@@ -48,7 +48,7 @@
 | 权限节点 | 用途 | 默认 |
 |---|---|---|
 | `displaycustom.admin` | 管理员权限，包含下列全部权限 | OP |
-| `displaycustom.info` | 查看帮助、模型信息、实例列表和资源包说明 | 所有人 |
+| `displaycustom.info` | 查看帮助、插件版本、项目信息、模型信息、实例列表和资源包说明 | 所有人 |
 | `displaycustom.use` | 绑定或卸载自己的模型，切换自己的模型显示 | OP |
 | `displaycustom.menu` | 打开自己的模型菜单，操作放置实例另需 `displaycustom.play` | 所有人 |
 | `displaycustom.use.others` | 给其他玩家绑定模型，另需 `displaycustom.use` | OP |
@@ -58,8 +58,9 @@
 | `displaycustom.stop` | 停止放置模型的动画 | OP |
 | `displaycustom.clear` | 清理所有放置模型及玩家绑定 | OP |
 | `displaycustom.reload` | 重载模型、配置和语言文件 | OP |
-| `displaycustom.itemtest` | 获取资源包测试物品 | OP |
 | `displaycustom.debug` | 保留的调试权限节点。`/dc debug playerstatus` 实际检查 `displaycustom.admin` | 关闭 |
+
+`/dc help` 按权限显示分类命令，`/dc version` 显示版本，`/dc about` 显示项目链接。两项调试开关会在重启后恢复。[0.2.2 发布记录](docs/DEV_HISTORY.md) · [披风和发束测试模型](docs/examples/bone_collision_demo.json)
 
 ## 自动构建
 
@@ -79,7 +80,7 @@ node scripts/test-blockbench-bridge.mjs
 node scripts/build-blockbench-plugin.mjs
 ```
 
-- 服务端插件生成在 `target/display-custom-0.2.1.jar`。需要本地 Maven 依赖时，将 `package` 换成 `install`。
+- 服务端插件生成在 `target/display-custom-0.2.2.jar`。需要本地 Maven 依赖时，将 `package` 换成 `install`。
 - Blockbench 扩展生成在 `release/display_custom_bridge.js`，可在 Blockbench 的插件管理界面从文件加载。
 
 ## 安装

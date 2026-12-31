@@ -1,6 +1,6 @@
 # Display Custom 技术文档
 
-当前插件 0.2.1 支持 JSON v1–v15，运行于 Paper 26.3 / Java 25。操作见 [精简开发手册](DEV_GUIDE.md)，协议示例见 [AI 建模规范](AI_MODEL_SPEC.md)，旧行为见 [开发演进](DEV_HISTORY.md)。
+当前插件 0.2.2 支持 JSON v1–v15，运行于 Paper 26.3 / Java 25。操作见 [精简开发手册](DEV_GUIDE.md)，协议示例见 [AI 建模规范](AI_MODEL_SPEC.md)，旧行为见 [开发演进](DEV_HISTORY.md)。
 
 ## 1. 组件与职责
 
@@ -466,7 +466,6 @@ remove 可删除未加载放置记录；clear 会清空离线玩家绑定。旧�
 | `/dc stop <ID>` | displaycustom.stop |
 | `/dc clear` | displaycustom.clear |
 | `/dc reload` | displaycustom.reload |
-| `/dc itemtest [模型名]` | displaycustom.itemtest |
 
 displaycustom.admin 默认 OP，拥有全部子权限。plugin.yml 不在 dc 根命令上设置 admin 门禁，由 onCommand 逐项校验。info 默认 true，其余默认 OP；admin 声明全部子权限。命令补全先按基础权限过滤，再为有 use.others 权限者补全可见在线玩家名。play/stop 不允许修改绑定实例，绑定由玩家状态驱动。
 
@@ -542,3 +541,11 @@ remove/play/stop 的权限作用于任意对应实例，不具备“仅管理自
 `CustomBlocks.followMovementBases()` 在主线程每 tick 读取原生潜影贝和启用物理的硫方怪的位置。活塞推动潜影贝时，插件采用实体实际落点。目标合法后更新落点索引、交互位置和展示实体原点，并保留 ID、模型朝向与播放时钟。移动检查世界边界、高度、区块加载和目标格占用情况。区块卸载处理前也会同步一次，以免按旧落点清理已移走的实例。
 
 通过 `/dc block move` 或 `DisplayCustomService.moveBlock` 移动时，目标是同一世界的已加载空方格，落点和朝向随命令立即保存。活塞和物理移动先更新内存记录，最多每 40 tick 批量写入一次 `instances.json`，停服时也会写入。恢复时使用最近成功保存的落点。[模型字段](AI_MODEL_SPEC.md#18-json-v15-隐藏标签与移动方块) · [测试步骤](examples/visibility-movement-test.md)
+
+## 26. 0.2.2 骨骼视角、摆动与调试存档
+
+配置了 `look` 的节点使用祖先的无视角矩阵。该矩阵保留采样后的局部动画与物理摆动，因此即使独立节点嵌在头骨下，头骨动画仍生效，头骨的实时视角旋转与抬升则由独立节点自己的设置替代。批量采样只在模型存在带父级的独立节点且视角角度非零时构建该矩阵缓存。
+
+模型内的布料和发束碰撞在同一个姿态任务中求解。弹簧从骨骼支点的位置和施加摆动前的世界朝向采样惯性，转角增量跨越 360° 时按最短角度计算。设置了 `fallResponse` 的骨骼用支点的下降速度驱动上扬。未播放动画的放置实例在物理底座移动时也会更新姿态。每帧只对启用 `physics.contact` 的骨骼检查碰撞，并缓存本帧碰撞盒的逆矩阵。求解器在碰撞盒局部空间扫过从上一姿态到目标姿态的探测点路径，接触时截停弹簧并清除角速度。关键帧将盒体挪到探测点上时，会尝试在有限摆角内恢复。[字段与测试范例](AI_MODEL_SPEC.md#json-v15-布料与发束的骨骼碰撞)
+
+`instances.json` 的可选 `debug` 对象保存 `playerStatus` 和 `modelIdTag`。旧存档缺少此对象时，两项默认关闭。

@@ -1,4 +1,5 @@
 # 自定义展示实体
+# Built-in language files: zh_cn, zh_tw, en_us
 language: zh_cn
 use-player-locale: true
 

@@ -36,9 +36,11 @@ final class PersistentModels {
             return new Placed(id,model,world,x,y,z,yaw,pitch,headYaw,headPitch,animation,speed,playing,migrated);
         }
     }
-    record Data(int version,Map<String,Placed> placed,Map<UUID,String> players) {}
+    record Debug(boolean playerStatus, boolean modelIdTag) {}
+    record Data(int version,Map<String,Placed> placed,Map<UUID,String> players, Debug debug) {}
     final Map<String,Placed> placed=new LinkedHashMap<>();
     final Map<UUID,String> players=new LinkedHashMap<>();
+    private Debug debug = new Debug(false, false);
     private final Path path;
     PersistentModels(Path path){this.path=path;}
     void load() throws IOException {
@@ -58,12 +60,21 @@ final class PersistentModels {
             }
             for(var e:data.players().entrySet())if(e.getKey()==null||e.getValue()==null||!e.getValue().matches("[a-z0-9_-]{1,48}"))throw new IOException(Messages.failure("error.persist.binding"));
             placed.putAll(data.placed());players.putAll(data.players());
+            if (data.debug() != null) debug = data.debug();
         }catch(JsonParseException|IllegalArgumentException e){throw new IOException(Messages.failure("error.persist.read").initCause(e));}
     }
     void save() throws IOException {
+        save(debug);
+    }
+    Debug debug() { return debug; }
+    void saveDebug(Debug next) throws IOException {
+        save(next);
+        debug = next;
+    }
+    private void save(Debug next) throws IOException {
         Files.createDirectories(path.getParent());Path tmp=Files.createTempFile(path.getParent(),"models-", ".tmp");
         try {
-            try(Writer w=Files.newBufferedWriter(tmp,StandardCharsets.UTF_8)){new GsonBuilder().setPrettyPrinting().create().toJson(new Data(1,placed,players),w);}
+            try(Writer w=Files.newBufferedWriter(tmp,StandardCharsets.UTF_8)){new GsonBuilder().setPrettyPrinting().create().toJson(new Data(1,placed,players,next),w);}
             try{Files.move(tmp,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
             catch(AtomicMoveNotSupportedException e){Files.move(tmp,path,StandardCopyOption.REPLACE_EXISTING);}
         }finally{Files.deleteIfExists(tmp);}
