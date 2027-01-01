@@ -19,7 +19,7 @@ final class AnimationVariants {
             Group group = entry.getValue();
             if (!id.matches("[a-z][a-z0-9_-]{0,47}") || Set.of("constructor", "prototype").contains(id) || group == null
                 || group.mode == null || !Set.of("random", "sequence").contains(group.mode)
-                || group.animations == null || group.animations.isEmpty() || group.animations.size() > 64
+                || group.animations == null || group.animations.isEmpty()
                 || group.animations.stream().anyMatch(name -> name == null || clips == null || !clips.containsKey(name))
                 || group.trigger != null && (clips == null || !clips.containsKey(group.trigger) || !triggers.add(group.trigger)
                     || groups.containsKey(group.trigger) && !id.equals(group.trigger))

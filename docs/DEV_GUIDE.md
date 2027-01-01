@@ -1,12 +1,12 @@
 # Display Custom 开发手册
 
-适用插件 **0.2.2**、网页编辑器 **0.11.1**、Paper **26.3**、Java **25**。支持模型 JSON **v1–v15**。本文汇总当前行为，旧版本细节与实现依据见文末。
+适用插件 **0.2.3**、网页编辑器 **0.11.1**、Paper **26.3**、Java **25**。支持模型 JSON **v1–v15**。本文汇总当前行为，旧版本细节与实现依据见文末。
 
 ## 安装、验证与构建
 
-1. 停服，移出旧版 Display Custom JAR，安装 `display-custom-0.2.2.jar` 后重启。
+1. 停服，移出旧版 Display Custom JAR，安装 `display-custom-0.2.3.jar` 后重启。
 2. 将 `<name>.json` 放进 `plugins/DisplayCustom/models/` 或任意层级的子文件夹。模型 ID 仍为文件名，例如 `models/角色/creeper_girl.json` 使用 `creeper_girl`。所有文件夹中的 ID 必须唯一。客户端手动启用对应资源包，资源预览则在编辑器内单独导入 ZIP。
-3. 执行 `/dc reload`，确认输出包含 `自定义展示实体 0.2.2 · JSON v1–15`。已有实例持有旧定义，重新生成或绑定后才能看到改动。
+3. 执行 `/dc reload`，确认输出包含 `自定义展示实体 0.2.3 · JSON v1–15`。已有实例持有旧定义，重新生成或绑定后才能看到改动。
 4. 用 `/dc modelinfo <模型名>` 核对动画、标签、物品规则和握点。用 `/dc spawn <模型名>` 测试放置动画，或用 `/dc use <模型名>` 测试玩家状态。
 
 服务端启动时安装内置范例 `pelican_bicycle`、`testdoll` 和 `whale_girl`。`/dc spawn` 默认生成鹈鹕骑车，展示实体采用客户端环境光。升级时，与旧版原件一致的范例会移到插件数据目录的 `retired-examples/`，管理员修改过的文件继续留在 `models/`。
@@ -69,7 +69,7 @@
 | v8 物品绑定 | 动画 `itemUse` 定义状态与匹配项。物品部件 `heldItem:"left"` 或 `"right"` 定义握点 |
 | v9 并行和长矛 | 动画 `parallel` 控制叠加或独占。非循环蓄力可设 `itemUse.timing:"kinetic"` |
 
-编辑器不限制部件、组、骨骼、动画、声音事件和关键帧数量，也不限制导入的模型 JSON 大小。大模型可能超过浏览器本地存储容量，请及时导出。服务端模型文件上限 2 MiB，组与骨骼合计最多 32 个。服务器在 `config.yml` 的 `limits` 中调整部件、普通动画、声音、每轨帧数和实例预算，`-1` 取消相应限制。全模型帧数默认是 `32 × 128 = 4096`，服务器按普通动画与每轨上限派生。默认实例预算 32，展示实体总量默认不限。
+服务端不设模型文件大小、部件、组、骨骼、动画、声音事件、关键帧、活跃实例或展示实体数量上限。旧配置中的 `limits.*` 已停用，无需迁移。每 tick 的更新预算用于调度，超过预算的实例会排到后续 tick。编辑器不设模型 JSON 大小上限，浏览器本地存储容量仍由浏览器决定。
 
 `hurt` 是 v9 受伤事件标签。动画使用 `"tags":["hurt"], "loop":false, "parallel":true`。实际受到伤害时播放一次，只覆盖有关键帧的目标。再次受伤会从头播放，跑步、蓄力等动画继续走各自的时间轴。编辑器可在「动画触发」对话框中通过「＋ 受伤动画」新建。
 
@@ -106,7 +106,7 @@ Paper 端负责动画、绑定与实体。客户端从资源包加载贴图和�
 | 要改的内容 | 入口 |
 | --- | --- |
 | 命令、绑定、调度、调试面板 | `DisplayCustomPlugin.java` |
-| 模型校验、骨骼与插值 | `Model.java`、`ModelLimits.java` |
+| 模型校验、骨骼与插值 | `Model.java`、`ModelFiles.java` |
 | 状态、物品规则与长矛 | `PlayerAnimation.java`、`ItemAction.java`、`KineticCharge.java` |
 | 持久化和可见性 | `PersistentModels.java`、`SelfBodyVisibility.java`、`BoundEquipment.java` |
 | Blockbench 模型、动画规则、资源包 | `blockbench_plugin/bridge.mjs` 和 `scripts/model/` |

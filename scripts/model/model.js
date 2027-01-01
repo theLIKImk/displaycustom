@@ -23,6 +23,8 @@ export const GROUP_PHYSICS_FIELDS = {
   damping: {min: .2, max: 2, step: .05, initial: .7, label: '阻尼比'},
   response: {min: .1, max: 45, step: .1, initial: 4, label: '惯性响应'},
   maxAngle: {min: 1, max: 45, step: 1, initial: 15, label: '单轴最大摆角（°）'},
+  frontDrape: {min: 0, max: 1, step: 'any', initial: 0, label: '抬头时前发下垂比例', optional: true},
+  gravity: {min: 0, max: 1, step: 'any', initial: 0, label: '向下垂落比例', optional: true},
   fallResponse: {min: 0, max: 45, step: .1, initial: 0, label: '坠落上扬强度', optional: true},
 };
 export const GROUP_LOOK_FIELDS = {
@@ -114,15 +116,26 @@ export function validateModel(value) {
     if (rawContact != null) {
       const contact = validateGroupSettings(rawContact, CONTACT_FIELDS, '骨骼碰撞设置');
       const {targets, points} = rawContact;
-      if (!Array.isArray(targets) || !targets.length || targets.length > 4 || new Set(targets).size !== targets.length
-        || targets.some(id => typeof id !== 'string') || !Array.isArray(points) || !points.length || points.length > 8)
-        throw Error('骨骼碰撞需设置 1–4 个不同的碰撞盒和 1–8 个探测点');
+      if (!Array.isArray(targets) || !targets.length || new Set(targets).size !== targets.length
+        || targets.some(id => typeof id !== 'string') || !Array.isArray(points) || !points.length)
+        throw Error('骨骼碰撞至少需要一个碰撞盒和一个探测点，碰撞盒不能重复');
       physics.contact = {...contact, targets: [...targets], points: points.map(point => vector(point, -32, 32, '骨骼探测点'))};
     }
     return {...commentFields(g.comment),...(tags?{tags}:{}),...(physics?{physics}:{}),...(look?{look}:{}),...(collider?{collider}:{}),...(g.group!=null?{group:g.group}:{}),...(g.pivot?{pivot:vector(g.pivot,-positionLimit,positionLimit,'支点')}:{}),...(g.kind?{kind:g.kind}:{}),...(g.length!=null?{length:g.length}:{}),id:g.id,position:vector(g.position,-positionLimit,positionLimit,'组位置'),rotation:vector(g.rotation,-360,360,'组旋转'),scale:vector(g.scale,.01,scaleLimit,'组尺寸')};
   });
-  for(const g of groups){const seen=new Set([g.id]);let parent=g.group;while(parent){if(seen.has(parent))throw Error('组或骨骼不能循环嵌套');seen.add(parent);const ancestor=groups.find(n=>n.id===parent);if(!ancestor)throw Error('父组不存在');parent=ancestor.group;if(seen.size>32)throw Error('嵌套层级过深');}}
   const groupById = new Map(groups.map(g => [g.id, g]));
+  const checkedGroups = new Set();
+  for (const group of groups) {
+    const chain = new Set();
+    for (let id = group.id; id != null && !checkedGroups.has(id);) {
+      if (chain.has(id)) throw Error('组或骨骼不能循环嵌套');
+      chain.add(id);
+      const ancestor = groupById.get(id);
+      if (!ancestor) throw Error('父组不存在');
+      id = ancestor.group;
+    }
+    for (const id of chain) checkedGroups.add(id);
+  }
   for (const group of groups) {
     if (group.collider) {
       for (let node = group; node; node = groupById.get(node.group))
@@ -131,7 +144,7 @@ export function validateModel(value) {
     if (group.physics?.contact?.targets.some(id => !groupById.get(id)?.collider))
       throw Error('骨骼碰撞引用了没有碰撞盒的组');
   }
-  for(const p of parts)if(p.group!=null&&!groups.some(g=>g.id===p.group))throw Error('元素引用不存在的组');
+  for(const p of parts)if(p.group!=null&&!groupById.has(p.group))throw Error('元素引用不存在的组');
   const animations=validateAnimations(value.animations,[...parts,...groups],{positionLimit,scaleLimit});
   const equipmentAppearance = validateEquipmentAppearance(value.equipmentAppearance, ids, heldHands);
   const animationGroups = validateAnimationGroups(value.animationGroups, animations);
@@ -142,7 +155,7 @@ export function validateModel(value) {
   let playback;
   if(value.playback!=null){
     const names=value.playback.animations;
-    if(!Array.isArray(names)||names.length>16||new Set(names).size!==names.length||names.some(n=>!Object.hasOwn(animations??{},n)))throw Error('播放列表引用无效或重复动画');
+    if(!Array.isArray(names)||new Set(names).size!==names.length||names.some(n=>!Object.hasOwn(animations??{},n)))throw Error('播放列表引用无效或重复动画');
     playback={animations:[...names]};
   }
   const extended=groups.length||parts.some(p=>p.group!=null)||playback||Object.values(animations??{}).some(c=>c.sounds?.length);

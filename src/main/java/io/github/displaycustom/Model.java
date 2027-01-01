@@ -8,7 +8,6 @@ import org.joml.Vector3f;
 
 /** Display Custom model JSON. */
 public record Model(int version, String name, List<Part> parts, Map<String, Animation> animations, List<Group> groups, Playback playback, ModelInfo info, ModelActionMenu actionMenu, BlockDefinition block, List<EquipmentAppearance> equipmentAppearance, Map<String, AnimationVariants.Group> animationGroups) {
-    public static final int MAX_PARTS = 1024;
     public static final int MIN_VERSION = 1;
     public static final int MAX_VERSION = 15;
     public static final String SUPPORTED_VERSIONS = MIN_VERSION + "–" + MAX_VERSION;
@@ -77,7 +76,10 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
     }
     public record Collider(float[] center, float[] size) {}
     public record Contact(List<String> targets, List<float[]> points, float margin, float turnResponse) {}
-    public record Physics(float frequency, float damping, float response, float maxAngle, Contact contact, float fallResponse) {
+    public record Physics(float frequency, float damping, float response, float maxAngle, Contact contact, float fallResponse, float gravity, float frontDrape) {
+        public Physics(float frequency, float damping, float response, float maxAngle, Contact contact, float fallResponse) {
+            this(frequency, damping, response, maxAngle, contact, fallResponse, 0, 0);
+        }
         public Physics(float frequency, float damping, float response, float maxAngle) {
             this(frequency, damping, response, maxAngle, null);
         }
@@ -87,7 +89,7 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         private boolean valid() {
             return frequency >= .5f && frequency <= 6 && damping >= .2f && damping <= 2
                 && response >= .1f && response <= 45 && maxAngle >= 1 && maxAngle <= 45
-                && fallResponse >= 0 && fallResponse <= 45;
+                && fallResponse >= 0 && fallResponse <= 45 && gravity >= 0 && gravity <= 1 && frontDrape >= 0 && frontDrape <= 1;
         }
     }
     public record Playback(List<String> animations) {}
@@ -230,6 +232,12 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         var fallResponse = physics.getAsJsonObject().get("fallResponse");
         if (fallResponse != null && (!fallResponse.isJsonPrimitive() || !fallResponse.getAsJsonPrimitive().isNumber()))
             throw Messages.failure("error.model.physics");
+        var drape = physics.getAsJsonObject().get("frontDrape");
+        if (drape != null && (!drape.isJsonPrimitive() || !drape.getAsJsonPrimitive().isNumber()))
+            throw Messages.failure("error.model.physics");
+        var gravity = physics.getAsJsonObject().get("gravity");
+        if (gravity != null && (!gravity.isJsonPrimitive() || !gravity.getAsJsonPrimitive().isNumber()))
+            throw Messages.failure("error.model.physics");
         var contact = physics.getAsJsonObject().get("contact");
         if (contact == null || contact.isJsonNull()) return;
         String error = "error.model.contact";
@@ -257,7 +265,7 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         if(info!=null){if(version<7)throw Messages.failure("error.model.info-version");info.validate();}
         if(version<3 && (groups!=null || playback!=null || parts!=null&&parts.stream().anyMatch(p->p!=null&&p.group!=null) || animations!=null&&animations.values().stream().anyMatch(a->a!=null&&a.sounds!=null)))throw Messages.failure("error.model.group-version");
         if(name==null || !name.matches("[a-z0-9_-]{1,48}"))throw Messages.failure("error.model.name");
-        if(parts==null || parts.isEmpty() || ModelLimits.exceeds(parts.size(),ModelLimits.maxParts))throw Messages.failure("error.model.part-limit", ModelLimits.describe("max-parts",ModelLimits.maxParts));
+        if(parts==null || parts.isEmpty())throw Messages.failure("error.model.parts-empty");
         Set<String> ids=new HashSet<>();
         Set<String> heldHands=new HashSet<>();
         for(Part p:parts) {
@@ -282,9 +290,8 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
             vector(p.swing,-180,180,"swing");
             if(!Float.isFinite(p.phase) || Math.abs(p.phase)>360)throw Messages.failure("error.model.phase");
         }
-        Set<String> groupIds=new HashSet<>();
+        Map<String, Group> nodes = new HashMap<>();
         if(groups!=null) {
-            if(groups.size()>32)throw Messages.failure("error.model.group-limit");
             for(Group g:groups){
                 if(g!=null)ModelInfo.validateNodeTags(g.tags,version);
                 if(g==null || g.id==null || !g.id.matches("[a-zA-Z0-9_-]{1,48}") || Set.of("__proto__","prototype","constructor").contains(g.id) || !ids.add(g.id))throw Messages.failure("error.model.group-id");
@@ -300,21 +307,30 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
                     vector(g.collider.size, .01f, 32, "collider.size");
                 }
                 if (g.physics != null && g.physics.contact != null && version < 15) throw Messages.failure("error.model.contact");
-                groupIds.add(g.id);validateTRS(g.position,g.rotation,g.scale);
+                nodes.put(g.id, g);validateTRS(g.position,g.rotation,g.scale);
             }
         }
-        if(groups!=null)for(Group g:groups){Set<String> chain=new HashSet<>();chain.add(g.id);String parent=g.group;while(parent!=null){if(!chain.add(parent))throw Messages.failure("error.model.cycle");Group next=null;for(Group n:groups)if(n.id.equals(parent)){next=n;break;}if(next==null)throw Messages.failure("error.model.parent");parent=next.group;}}
-        if (groups != null && groups.stream().anyMatch(g -> g.collider != null || g.physics != null && g.physics.contact != null)) validateBoneCollision();
-        for(Part p:parts)if(p.group!=null&&!groupIds.contains(p.group))throw Messages.failure("error.model.part-group");
+        var checkedGroups = new HashSet<String>();
+        var chain = new HashSet<String>();
+        for (String id : nodes.keySet()) {
+            for (String current = id; current != null && !checkedGroups.contains(current);) {
+                if (!chain.add(current)) throw Messages.failure("error.model.cycle");
+                Group group = nodes.get(current);
+                if (group == null) throw Messages.failure("error.model.parent");
+                current = group.group;
+            }
+            checkedGroups.addAll(chain);
+            chain.clear();
+        }
+        if (groups != null && groups.stream().anyMatch(g -> g.collider != null || g.physics != null && g.physics.contact != null)) validateBoneCollision(nodes);
+        for(Part p:parts)if(p.group!=null&&!nodes.containsKey(p.group))throw Messages.failure("error.model.part-group");
         if(playback!=null){
-            if(playback.animations==null || playback.animations.size()>16 || new HashSet<>(playback.animations).size()!=playback.animations.size())throw Messages.failure("error.model.playlist");
+            if(playback.animations==null || new HashSet<>(playback.animations).size()!=playback.animations.size())throw Messages.failure("error.model.playlist");
             for(String n:playback.animations)if(animations==null||!animations.containsKey(n))throw Messages.failure("error.model.playlist-clip");
         }
         if(animations!=null) {
             Set<String> itemRules=new HashSet<>();
-            int limitedClips=animations.size()-(animations.values().stream().anyMatch(clip->clip!=null&&clip.isHurt())?1:0);
-            if(animations.isEmpty() || ModelLimits.exceeds(limitedClips,ModelLimits.maxAnimations))throw Messages.failure("error.model.clip-limit", ModelLimits.describe("max-animations",ModelLimits.maxAnimations));
-            int count=0;
+            if(animations.isEmpty())throw Messages.failure("error.model.clips-empty");
             for(var e:animations.entrySet()) {
                 if(!e.getKey().matches("[a-z][a-z0-9_-]{0,47}") || Set.of("constructor","prototype","__proto__").contains(e.getKey()))throw Messages.failure("error.model.clip-id");
                 Animation a=e.getValue();
@@ -326,21 +342,20 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
                 if(a.itemUse!=null){
                     var rule=a.itemUse;
                     if(version<8||rule.state==null||!Set.of("hold","charge","use").contains(rule.state)||
-                        rule.items==null||rule.items.isEmpty()||rule.items.size()>64)throw Messages.failure("error.model.item-rule");
+                        rule.items==null||rule.items.isEmpty())throw Messages.failure("error.model.item-rule");
                     if(rule.timing!=null&&(version<9||!"charge".equals(rule.state)||!"kinetic".equals(rule.timing)||a.loop))
                         throw Messages.failure("error.model.kinetic");
                     for(String selector:rule.items)if(!ItemAction.validSelector(selector)||!itemRules.add(rule.state+":"+selector))
                         throw Messages.failure("error.model.selector", selector);
                 }
                 if(a.sounds!=null){
-                    if(ModelLimits.exceeds(a.sounds.size(),ModelLimits.maxSounds))throw Messages.failure("error.model.sound-limit", ModelLimits.describe("max-sounds-per-animation",ModelLimits.maxSounds));
                     for(SoundEvent event:a.sounds)if(event==null || !Float.isFinite(event.time) || event.time<0 || event.time>a.duration || event.sound==null || !event.sound.matches("[a-z0-9_.-]+:[a-z0-9_./-]+") || !Float.isFinite(event.volume) || event.volume<0 || event.volume>4 || !Float.isFinite(event.pitch) || event.pitch<.5 || event.pitch>2)throw Messages.failure("error.model.sound");
                 }
                 if(a.interpolation!=null&&(version<6||!List.of("linear","step").contains(a.interpolation)))throw Messages.failure("error.model.interpolation-version");
                 for(var track:a.tracks.entrySet()) {
                     if(!ids.contains(track.getKey()))throw Messages.failure("error.model.track-target", track.getKey());
                     List<Keyframe> frames=track.getValue();
-                    if(frames==null || frames.isEmpty() || ModelLimits.exceeds(frames.size(),ModelLimits.maxFrames))throw Messages.failure("error.model.track-limit", ModelLimits.describe("max-frames-per-track",ModelLimits.maxFrames));
+                    if(frames==null || frames.isEmpty())throw Messages.failure("error.model.track-empty");
                     float previous=-1;
                     for(Keyframe f:frames) {
                         if(f==null || !Float.isFinite(f.time) || f.time<0 || f.time>a.duration || f.time<=previous)throw Messages.failure("error.model.frame-time");
@@ -352,9 +367,6 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
                             if(version<5||target==null||!target.entityType().equals("text"))throw Messages.failure("error.model.frame-text-version");
                             if(f.text!=null&&(f.text.length()>1024||f.text.split("\\n",-1).length>16))throw Messages.failure("error.model.frame-text");
                         }
-                        count++;
-                        int total=ModelLimits.maxTotalFrames();
-                        if(total!=ModelLimits.UNLIMITED && count>total)throw Messages.failure("error.model.frame-limit", total);
                     }
                 }
             }
@@ -362,14 +374,11 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         if (version < 14 && (equipmentAppearance != null || animationGroups != null))
             throw Messages.failure("error.model.appearance-version");
         if (equipmentAppearance != null) {
-            if (equipmentAppearance.size() > 64 || equipmentAppearance.stream().anyMatch(Objects::isNull))
+            if (equipmentAppearance.stream().anyMatch(Objects::isNull))
                 throw Messages.failure("error.model.equipment-appearance");
             for (var rule : equipmentAppearance) rule.validate(ids, heldHands);
         }
-        if (animationGroups != null) {
-            if (animationGroups.size() > 64) throw Messages.failure("error.model.animation-group");
-            AnimationVariants.validate(animationGroups, animations);
-        }
+        if (animationGroups != null) AnimationVariants.validate(animationGroups, animations);
         if (block != null) block.validate(playableAnimations());
         if (actionMenu != null) {
             if (version < 12) throw Messages.failure("error.menu.version");
@@ -481,9 +490,7 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         for(String name:names){Animation clip=clips.get(name);if(clip.tracks.containsKey(id))value=sample(clip.tracks.get(id),clip,seconds,wrap,value);}
         return value;
     }
-    private void validateBoneCollision() {
-        Map<String, Group> nodes = new HashMap<>();
-        groups.forEach(g -> nodes.put(g.id, g));
+    private void validateBoneCollision(Map<String, Group> nodes) {
         for (Group group : groups) {
             if (group.collider != null) {
                 for (Group ancestor = group; ancestor != null; ancestor = nodes.get(ancestor.group))
@@ -492,9 +499,9 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
             Contact contact = group.physics == null ? null : group.physics.contact;
             if (contact == null) continue;
             if (!(contact.margin >= 0 && contact.margin <= 1 && contact.turnResponse >= 0 && contact.turnResponse <= 45)
-                || contact.targets == null || contact.targets.isEmpty() || contact.targets.size() > 4
+                || contact.targets == null || contact.targets.isEmpty()
                 || new HashSet<>(contact.targets).size() != contact.targets.size()
-                || contact.points == null || contact.points.isEmpty() || contact.points.size() > 8)
+                || contact.points == null || contact.points.isEmpty())
                 throw Messages.failure("error.model.contact");
             for (String target : contact.targets) {
                 Group node = nodes.get(target);
@@ -522,7 +529,7 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         var value=layered(p.id,p.position,p.rotation,p.scale,animations==null?Map.of():animations,names,seconds,wrap,action,reaction);
         Matrix4f local=matrix(p,value.position,value.rotation,value.scale);
         if(headRoot(p.tags,p.group))local=new Matrix4f().translation(value.position[0],value.position[1],value.position[2]).rotateY((float)Math.toRadians(-headYaw)).rotateX((float)Math.toRadians(headPitch)).translate(-value.position[0],-value.position[1],-value.position[2]).mul(local);
-        if(p.group!=null)for(Group g:groups)if(g.id.equals(p.group))return groupMatrix(g,names,seconds,wrap,new HashSet<>(),headYaw,headPitch,action,reaction).mul(local);
+        if (p.group != null) return groupMatrix(p.group, names, seconds, wrap, headYaw, headPitch, action, reaction).mul(local);
         return local;
     }
     private boolean hasBoneContact() {
@@ -544,17 +551,32 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
         }
         return false;
     }
-    private Matrix4f groupMatrix(Group g,List<String> names,double seconds,boolean wrap,Set<String> seen,float headYaw,float headPitch,Layer action,Layer reaction){
-        if(!seen.add(g.id))throw Messages.failure("error.model.cycle");
-        var value=layered(g.id,g.position,g.rotation,g.scale,animations==null?Map.of():animations,names,seconds,wrap,action,reaction);
-        float[] pivot=g.pivot==null?new float[]{0,0,0}:g.pivot;
-        Matrix4f local=new Matrix4f().translation(value.position[0],value.position[1],value.position[2]).translate(pivot[0],pivot[1],pivot[2]);
-        if (g.look != null) g.look.apply(local, headYaw, headPitch, value.rotation[0] - g.rotation[0]);
-        else if(headRoot(g.tags,g.group))local.rotateY((float)Math.toRadians(-headYaw)).rotateX((float)Math.toRadians(headPitch));
-        local.mul(transform(new float[]{0,0,0},value.rotation,value.scale)).translate(-pivot[0],-pivot[1],-pivot[2]);
-        if(g.group!=null)for(Group parent:groups)if(parent.id.equals(g.group))
-            return groupMatrix(parent,names,seconds,wrap,seen,g.look==null?headYaw:0,g.look==null?headPitch:0,action,reaction).mul(local);
-        return local;
+    private Matrix4f groupMatrix(String id, List<String> names, double seconds, boolean wrap,
+                                 float headYaw, float headPitch, Layer action, Layer reaction) {
+        var nodes = new HashMap<String, Group>();
+        groups.forEach(group -> nodes.put(group.id, group));
+        var locals = new ArrayDeque<Matrix4f>();
+        var seen = new HashSet<String>();
+        for (Group g = nodes.get(id); g != null; g = nodes.get(g.group)) {
+            if (!seen.add(g.id)) throw Messages.failure("error.model.cycle");
+            var value = layered(g.id, g.position, g.rotation, g.scale, animations == null ? Map.of() : animations,
+                names, seconds, wrap, action, reaction);
+            float[] pivot = g.pivot == null ? new float[]{0, 0, 0} : g.pivot;
+            var local = new Matrix4f().translation(value.position[0], value.position[1], value.position[2])
+                .translate(pivot[0], pivot[1], pivot[2]);
+            if (g.look != null) {
+                g.look.apply(local, headYaw, headPitch, value.rotation[0] - g.rotation[0]);
+                headYaw = 0;
+                headPitch = 0;
+            } else if ((headYaw != 0 || headPitch != 0) && headRoot(g.tags, g.group)) {
+                local.rotateY((float) Math.toRadians(-headYaw)).rotateX((float) Math.toRadians(headPitch));
+            }
+            local.mul(transform(new float[]{0, 0, 0}, value.rotation, value.scale)).translate(-pivot[0], -pivot[1], -pivot[2]);
+            locals.push(local);
+        }
+        var matrix = new Matrix4f();
+        for (var local : locals) matrix.mul(local);
+        return matrix;
     }
     record PoseInput(List<String> names, double seconds, float headYaw, float headPitch, Layer action, Layer reaction) {}
     record PartPose(Matrix4f matrix, MotionState motion, TextValue text, boolean overlaid) {}
@@ -701,6 +723,17 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
             private PartPose group(int index) {
                 var cached = groupPoses[index];
                 if (cached != null) return cached;
+                int parent = groupParents[index];
+                if (parent >= 0 && groupPoses[parent] == null) {
+                    var ancestors = new ArrayDeque<Integer>();
+                    for (int next = parent; next >= 0 && groupPoses[next] == null; next = groupParents[next])
+                        ancestors.push(next);
+                    for (int ancestor : ancestors) if (groupPoses[ancestor] == null) sampleGroup(ancestor);
+                }
+                return sampleGroup(index);
+            }
+
+            private PartPose sampleGroup(int index) {
                 Group group = model.groups.get(index);
                 var value = layered(group.id, group.position, group.rotation, group.scale, clips,
                     input.names, input.seconds, wrap, input.action, input.reaction);
@@ -717,6 +750,31 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
                 var s = value.scale;
                 var authored = neutral == null ? local : new Matrix4f();
                 authored.rotateXYZ(r[0] * rad, r[1] * rad, r[2] * rad);
+                // Correct the rest direction before swing and contact, keeping the hinge fixed.
+                if (group.physics != null && (group.physics.gravity > 0 || group.physics.frontDrape > 0)) {
+                    var base = new Matrix4f(local);
+                    if (authored != local) base.mul(authored);
+                    var parent = parentMatrix(index, independent);
+                    if (parent != null) base.mulLocal(parent);
+                    float weight = group.physics.gravity;
+                    float pitchWeight = weight;
+                    if (group.physics.frontDrape > 0) {
+                        // Use the first link under the gaze node to identify the shoulder side.
+                        int link = index, root = groupParents[index];
+                        while (root >= 0 && model.groups.get(root).look == null) {
+                            link = root;
+                            root = groupParents[root];
+                        }
+                        if (root >= 0) {
+                            var gaze = group(root).matrix;
+                            double side = Math.min(0, gaze.m02() * Math.signum(model.groups.get(link).position[0])) / .65;
+                            pitchWeight += group.physics.frontDrape * Math.clamp((gaze.m21() - .4) / .32, 0, 1)
+                                * Math.max(0, 1 - side * side);
+                        }
+                    }
+                    authored.rotateX(Math.min(1, pitchWeight) * (float)Math.atan2(base.m21(), base.m11()))
+                            .rotateZ(weight * (float)Math.atan2(-base.m01(), Math.hypot(base.m11(), base.m21())));
+                }
                 if (group.physics != null && (body != null || group.physics.contact != null)) {
                     var joint = joint(index, group.physics, local, authored, independent, s, pivot);
                     if (joint.x() != 0 || joint.z() != 0) authored.rotateX(joint.x() * rad).rotateZ(joint.z() * rad);
@@ -735,9 +793,18 @@ public record Model(int version, String name, List<Part> parts, Map<String, Anim
                 var cached = neutralGroups[index];
                 if (cached != null) return cached;
                 group(index);
-                Matrix4f local = neutralLocals[index];
-                int parent = groupParents[index];
-                return neutralGroups[index] = parent < 0 ? local : new Matrix4f(neutralGroup(parent)).mul(local);
+                var chain = new ArrayDeque<Integer>();
+                int next = index;
+                while (next >= 0 && neutralGroups[next] == null) {
+                    chain.push(next);
+                    next = groupParents[next];
+                }
+                Matrix4f matrix = next < 0 ? null : neutralGroups[next];
+                for (int node : chain) {
+                    var local = neutralLocals[node];
+                    matrix = neutralGroups[node] = matrix == null ? local : new Matrix4f(matrix).mul(local);
+                }
+                return matrix;
             }
 
             private Matrix4f parentMatrix(int index, boolean independent) {

@@ -25,44 +25,30 @@ class ModelTest {
         return new Gson().fromJson(new InputStreamReader(getClass().getResourceAsStream("/fixtures/demo.json"), StandardCharsets.UTF_8), Model.class).validate();
     }
     @Test void modelFixtureLoads() { assertEquals(10, demo().parts().size()); }
-    @Test void expandedPartLimitAcceptsLargeModelsAndRejectsOverflow() {
-        assertEquals(1024,ModelLimits.DEFAULT_MAX_PARTS);
-        assertEquals(ModelLimits.DEFAULT_MAX_PARTS,ModelLimits.maxParts);
-        var template=demo().parts().getFirst();
-        var parts=new java.util.ArrayList<Model.Part>();
-        for(int i=0;i<=ModelLimits.maxParts;i++) {
-            parts.add(new Model.Part("piece_"+i,template.material(),template.position(),template.rotation(),template.scale(),new float[]{0,0,0},0));
-            if(i==128 || i==ModelLimits.maxParts-1)assertEquals(i+1,new Model(7,"large_model",List.copyOf(parts)).validate().parts().size());
+    @Test void acceptsModelsAbovePreviousPartAnimationAndFrameLimits() {
+        var template = demo().parts().getFirst();
+        var parts = new java.util.ArrayList<Model.Part>();
+        var frames = new java.util.ArrayList<Model.Keyframe>();
+        var sounds = new java.util.ArrayList<Model.SoundEvent>();
+        var animations = new java.util.LinkedHashMap<String, Model.Animation>();
+        for (int i = 0; i < 1_025; i++) {
+            parts.add(new Model.Part("piece_" + i, template.material(), template.position(), template.rotation(),
+                template.scale(), new float[]{0,0,0}, 0));
         }
-        assertThrows(IllegalArgumentException.class,()->new Model(7,"large_model",parts).validate());
-        try {
-            ModelLimits.maxParts=ModelLimits.UNLIMITED;
-            assertEquals(parts.size(),new Model(7,"large_model",parts).validate().parts().size());
-        } finally {
-            ModelLimits.maxParts=ModelLimits.DEFAULT_MAX_PARTS;
+        for (int i = 0; i < 4_100; i++) {
+            frames.add(new Model.Keyframe(i / 100f, template.position(), template.rotation(), template.scale()));
+            if (i < 130) sounds.add(new Model.SoundEvent(i / 100f, "test:cue", 1, 1));
         }
-    }
-    @Test void configurableAnimationLimitsRejectOrAcceptAccordingToConfiguredValue() {
-        var part=new Model.Part("body","IRON_BLOCK",new float[]{0,0.5f,0},new float[]{0,0,0},new float[]{1,1,1},new float[]{0,0,0},0);
-        java.util.function.BiFunction<Integer,Integer,Model.Animation> clip=(frames,sounds) -> {
-            var track=new java.util.ArrayList<Model.Keyframe>();
-            for(int i=0;i<frames;i++)track.add(new Model.Keyframe(i*0.1f,new float[]{0,0.5f,0},new float[]{0,0,0},new float[]{1,1,1}));
-            var list=new java.util.ArrayList<Model.SoundEvent>();
-            for(int i=0;i<sounds;i++)list.add(new Model.SoundEvent(i*0.1f,"test:cue",1,1));
-            return new Model.Animation(frames*0.1f+0.1f,true,Map.of("body",track),list);
-        };
-        try {
-            ModelLimits.maxAnimations=2;ModelLimits.maxSounds=3;ModelLimits.maxFrames=8;
-            assertThrows(IllegalArgumentException.class,()->new Model(3,"test",List.of(part),Map.of("a",clip.apply(8,0),"b",clip.apply(8,0),"c",clip.apply(8,0))).validate());
-            assertThrows(IllegalArgumentException.class,()->new Model(3,"test",List.of(part),Map.of("a",clip.apply(8,4))).validate());
-            assertThrows(IllegalArgumentException.class,()->new Model(3,"test",List.of(part),Map.of("a",clip.apply(9,0))).validate());
-            ModelLimits.maxAnimations=ModelLimits.UNLIMITED;ModelLimits.maxSounds=ModelLimits.UNLIMITED;ModelLimits.maxFrames=ModelLimits.UNLIMITED;
-            assertEquals(3,new Model(3,"test",List.of(part),Map.of("a",clip.apply(8,0),"b",clip.apply(8,0),"c",clip.apply(8,0))).validate().animations().size());
-            assertEquals(4,new Model(3,"test",List.of(part),Map.of("a",clip.apply(8,4))).validate().animations().get("a").sounds().size());
-            assertEquals(9,new Model(3,"test",List.of(part),Map.of("a",clip.apply(9,0))).validate().animations().get("a").tracks().get("body").size());
-        } finally {
-            ModelLimits.reset();
+        for (int i = 0; i < 33; i++) {
+            var track = i == 0 ? frames : List.of(frames.getFirst());
+            animations.put("clip_" + i, new Model.Animation(42, false, Map.of("piece_0", track), i == 0 ? sounds : null));
         }
+        var model = new Model(3, "large_model", parts, animations, null, new Model.Playback(List.copyOf(animations.keySet()))).validate();
+        assertEquals(1025, model.parts().size());
+        assertEquals(33, model.animations().size());
+        assertEquals(4100, model.animations().get("clip_0").tracks().get("piece_0").size());
+        assertEquals(130, model.animations().get("clip_0").sounds().size());
+        assertEquals(33, model.playback().animations().size());
     }
     @Test void rejectsDuplicateIdsAndBrokenScales() {
         var p=demo().parts().getFirst();

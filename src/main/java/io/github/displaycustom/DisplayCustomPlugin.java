@@ -1,8 +1,6 @@
 package io.github.displaycustom;
 
 import java.io.IOException;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -46,6 +44,7 @@ import org.joml.Matrix4f;
 
 public final class DisplayCustomPlugin extends JavaPlugin implements CommandExecutor, TabCompleter, Listener {
     private static final String DEFAULT_MODEL = "pelican_bicycle";
+    private static final int VISIBILITY_PARTS_PER_TICK = 1024;
     private static final Matrix4f HIDDEN_PART = new Matrix4f().scale(0);
     private final Map<String, Model> models = new TreeMap<>();
     private PlayerModelList playerModelList;
@@ -157,7 +156,6 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
 
     @Override public void onEnable() {
         saveDefaultConfig();
-        ModelLimits.reloadFrom(getConfig());
         reloadPerformance();
         modelDir = getDataFolder().toPath().resolve("models");
         try {
@@ -244,9 +242,8 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
                 continue;
             }
             Path file = files.getFirst();
-            try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-                if (Files.size(file) > 2 * 1024 * 1024) throw Messages.failure("error.file.size");
-                Model m = Model.read(reader);
+            try {
+                Model m = ModelFiles.read(file);
                 if (m == null) throw Messages.failure("error.file.empty");
                 if (m.actionMenu() != null) m.actionMenu().validateIconMaterials();
                 if (m.equipmentAppearance() != null) for (var rule : m.equipmentAppearance()) {
@@ -363,7 +360,6 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
                 case "reload" -> {
                     reloadConfig();
                     reloadMessages();
-                    ModelLimits.reloadFrom(getConfig());
                     reloadPerformance();
                     var errors = loadModels();
                     if (playerModelList != null) playerModelList.reset();
@@ -503,9 +499,6 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         if (!player.isOnline() || player.isDead() || player.getGameMode()==GameMode.SPECTATOR)
             throw Messages.failure("error.bind.player-state");
         if (model.block() != null) throw Messages.failure("error.block.entity");
-        if (persist && ModelLimits.exceeds(instances.size(), ModelLimits.maxInstances) && !worn.containsKey(player.getUniqueId()))
-            throw Messages.failure("error.instance.limit", ModelLimits.maxInstances);
-        if (persist) requireEntityBudget(model.parts().size());
         Location origin = SpawnPlacement.at(player.getLocation(), player.getBodyYaw());
         String id = spawnModel(model, origin, PlayerAnimation.relativeYaw(player.getYaw(), origin.getYaw()), player.getPitch());
         String old = worn.get(player.getUniqueId());
@@ -798,11 +791,6 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         DebugPanel(TextDisplay text,ItemDisplay main,ItemDisplay off,TextDisplay mainLabel,TextDisplay offLabel){this.textDisplay=text;this.mainHand=main;this.offHand=off;this.mainLabel=mainLabel;this.offLabel=offLabel;}
         void remove(){textDisplay.remove();mainHand.remove();offHand.remove();mainLabel.remove();offLabel.remove();}
     }
-    /** Refuses model creation when the server-wide display-entity budget would be exceeded. */
-    private void requireEntityBudget(int additionalParts){
-        int used=instances.values().stream().mapToInt(i->i.entities.size()).sum();
-        if(ModelLimits.exceeds(used+additionalParts,ModelLimits.maxTotalEntities))throw Messages.failure("error.entity.limit", ModelLimits.maxTotalEntities, used, additionalParts);
-    }
     /** The owner sees the vanilla body by default and can toggle the custom model. */
     private void applyOwnerVisibility(Instance i,Player player){
         selfBodyVisibility.update(player,!i.menuHidden&&i.showModelToOwner||i.wasInvisible||player.hasPotionEffect(PotionEffectType.INVISIBILITY));
@@ -1093,18 +1081,12 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         return item;
     }
     private String spawnPlaced(Model model, Location origin, float headYaw, float headPitch, boolean persistent) {
-        if (ModelLimits.exceeds(instances.size(),ModelLimits.maxInstances))
-            throw Messages.failure("error.instance.limit",ModelLimits.maxInstances);
-        requireEntityBudget(model.parts().size());
         String id=spawnModel(model,origin,headYaw,headPitch,true);
         if(persistent){storage.placed.put(id,record(id,instances.get(id)));saveState();}
         return id;
     }
 
     String addCustomBlock(Model model, Location origin, PersistentModels.BlockPlacement placement) {
-        if (ModelLimits.exceeds(instances.size(), ModelLimits.maxInstances))
-            throw Messages.failure("error.instance.limit", ModelLimits.maxInstances);
-        requireEntityBudget(model.parts().size());
         String id = spawnModel(model, origin, 0, 0, true);
         storage.placed.put(id, new PersistentModels.Placed(id, model.name(), origin.getWorld().getUID(),
             origin.getX(), origin.getY(), origin.getZ(), origin.getYaw(), origin.getPitch(), 0, 0, null, 1, false, placement));
@@ -1513,7 +1495,7 @@ public final class DisplayCustomPlugin extends JavaPlugin implements CommandExec
         collectPoseBatch();
         List<PoseJob> jobs = poseBatch == null ? new ArrayList<>() : null;
         // Wake whole models, spreading simultaneous arrivals across ticks.
-        int visibilityBudget = Model.MAX_PARTS;
+        int visibilityBudget = VISIBILITY_PARTS_PER_TICK;
         for(var entry:new ArrayList<>(instances.entrySet())) {
             String instanceId = entry.getKey();
             Instance i = entry.getValue();

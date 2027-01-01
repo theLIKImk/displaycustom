@@ -14,7 +14,7 @@ record EquipmentAppearance(String slot, String state, List<String> items, Visual
     void validate(Set<String> nodeIds, Set<String> heldHands) {
         if (slot == null || !SLOTS.contains(slot)
             || state != null && !"equipped".equals(state) && (!"using".equals(state) || !hand())
-            || items == null || items.isEmpty() || items.size() > 64 || items.stream().anyMatch(value -> !ItemAction.validSelector(value))
+            || items == null || items.isEmpty() || items.stream().anyMatch(value -> !ItemAction.validSelector(value))
             || show != null && !nodeIds.containsAll(show) || hide != null && !nodeIds.containsAll(hide)
             || item == null && (show == null || show.isEmpty()) && (hide == null || hide.isEmpty())
             || item != null && (!hand() || !heldHands.contains(slot) || item.material == null || !item.material.matches("[A-Z0-9_]+")

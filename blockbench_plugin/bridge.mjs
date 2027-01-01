@@ -26,11 +26,14 @@ export function importProject(input){
   const origins=new Map();
   function origin(node){
     if(origins.has(node.id))return origins.get(node.id);
-    const parent=node.group&&groups.get(node.group);
-    const parentOrigin=parent?subtract(origin(parent),units(parent.pivot??zero,16)):zero;
-    const result=add(parentOrigin,units(add(node.position,node.pivot??zero),16));
-    origins.set(node.id,result);
-    return result;
+    const chain=[];
+    for(let current=node;current&&!origins.has(current.id);current=groups.get(current.group)) chain.push(current);
+    for(const current of chain.reverse()){
+      const parent=groups.get(current.group);
+      const parentOrigin=parent?subtract(origins.get(parent.id),units(parent.pivot??zero,16)):zero;
+      origins.set(current.id,add(parentOrigin,units(add(current.position,current.pivot??zero),16)));
+    }
+    return origins.get(node.id);
   }
   const nodes=[...groups.values(),...model.parts].map(node=>{
     const part=!groups.has(node.id);

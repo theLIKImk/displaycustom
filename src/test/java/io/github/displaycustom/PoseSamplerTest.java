@@ -12,6 +12,31 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PoseSamplerTest {
+    @Test void deepBoneChainsValidateAndSampleWithAndWithoutInheritedGaze() {
+        int count = 4_096;
+        var groups = new java.util.StringJoiner(",");
+        for (int i = count - 1; i >= 0; i--) {
+            String extra = i == 0 ? ",\"tags\":[\"head\"]" : ",\"group\":\"g" + (i - 1) + "\"";
+            if (i == count - 1) extra += ",\"look\":{\"yawScale\":0,\"pitchScale\":0,\"maxYaw\":180,\"maxUp\":90,\"maxDown\":90,\"lift\":0}";
+            groups.add("""
+                {"id":"g%d","kind":"bone","position":[0,0.015625,0],"rotation":[0,0,0],"scale":[1,1,1]%s}""".formatted(i, extra));
+        }
+        var json = """
+            {"version":15,"name":"deep","groups":[%s],"parts":[
+              {"id":"tip","group":"g%d","type":"item","position":[1,0,0],"rotation":[0,0,0],"scale":[1,1,1]},
+              {"id":"parent_tip","group":"g%d","type":"item","position":[1,0,0],"rotation":[0,0,0],"scale":[1,1,1]}]}
+            """.formatted(groups, count - 1, count - 2);
+        var model = Model.read(new StringReader(json));
+        assertEquals(count, model.groups().size());
+        var sampler = new Model.PoseSampler(model);
+        var poses = sampler.sample(sampler.input(List.of(), 0, 90, 0, null, null));
+        assertTrue(poses[0].matrix().getTranslation(new Vector3f()).equals(new Vector3f(1, 64, 0), 1e-5f));
+        assertTrue(poses[1].matrix().getTranslation(new Vector3f()).equals(new Vector3f(0, 64 - .015625f, 1), 1e-5f));
+        assertTrue(model.matrix(model.parts().getFirst(), List.of(), 0, true, 90, 0).equals(poses[0].matrix(), 1e-5f));
+        assertThrows(IllegalArgumentException.class, () -> Model.read(new StringReader(
+            json.replace("\"tags\":[\"head\"]", "\"group\":\"g4095\""))));
+    }
+
     @Test void independentChildDropsOnlyParentGazeAndRetainsItsAnimation() {
         String source = """
             {"version":15,"name":"independent_look","groups":[

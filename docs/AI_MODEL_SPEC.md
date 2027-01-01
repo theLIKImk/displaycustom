@@ -42,11 +42,11 @@
 | --- | --- | --- |
 | version | 整数 | 常规模型为 7，按所用字段升级到 v8–v12 |
 | name | 字符串 | 匹配 `[a-z0-9_-]{1,48}`，必须与 `.json` 文件名一致 |
-| parts | 数组 | 必填，1–1024 个可见部件（本工作区扩展版；原版上限128） |
-| groups | 数组 | 可省略，最多 32 个组与骨骼节点合计 |
-| animations | 对象 | 可省略，默认最多 32 个命名动画 |
+| parts | 数组 | 必填，至少一个展示部件 |
+| groups | 数组 | 可省略，组与骨骼的数量和嵌套深度无固定上限 |
+| animations | 对象 | 可省略，包含命名动画 |
 
-文件不超过 **2 MiB（2,097,152 字节）**。JSON 不允许注释、尾随逗号、NaN、Infinity、重复对象键。可选字段不用时省略，不填写空字符串或 null。
+插件不设模型 JSON 文件大小上限。JSON 不允许注释、尾随逗号、NaN、Infinity、重复对象键。可选字段不用时省略，不填写空字符串或 null。
 
 部件和组/骨骼的 `id` 共用一个唯一命名空间，匹配 `[a-zA-Z0-9_-]{1,48}`。推荐全小写加下划线。`constructor`、`prototype`、`__proto__` 禁止用作 ID 或动画名。
 
@@ -165,7 +165,7 @@ IRON_BLOCK GOLD_BLOCK SEA_LANTERN GLASS
 
 例如一根沿 +Y 的 0.4 方块长手臂骨骼，可挂一个 position=[0,0.2,0]、scale=[0.12,0.4,0.12] 的 block。父子骨骼连接依赖明确的 group 和 position。
 
-最多 32 个节点，最多 32 层；禁止自身父级、循环和不存在的父级。不要使用骨骼权重、网格顶点、bindPose、inverseBindMatrix 等本协议没有的字段。
+节点数量和嵌套深度无固定上限。禁止自身父级、循环和不存在的父级。不要使用骨骼权重、网格顶点、bindPose、inverseBindMatrix 等本协议没有的字段。
 
 IK 是编辑器中把目标求解为骨骼旋转的操作。JSON 只保存最终 TRS/关键帧，不保存 IK 目标、约束、求解器或运行时跟随配置。AI 想生成 IK 效果，应直接生成求解好的关节旋转帧。
 
@@ -179,9 +179,9 @@ animations 是对象，键为动画名称，匹配 `[a-z][a-z0-9_-]{0,47}`。动
 | loop | 必填布尔值 |
 | interpolation | 可选 linear / step，默认 linear |
 | tracks | 对象，键为已经存在的 part 或 group/bone ID |
-| sounds | 可选声音事件数组，每个动画最多 128 个 |
+| sounds | 可选声音事件数组 |
 
-每条存在的轨道需有 1–128 帧，不需要轨道时省略对应键，不放空数组。整个模型所有动画合计最多 4096 帧。
+每条存在的轨道至少需要一帧，不需要轨道时省略对应键。
 
 ### 6.1 帧格式与时间
 
@@ -342,15 +342,15 @@ label_fade 的 END 文字在末帧完全透明，所以游戏中不可见；若�
 
 ## 8. 最终自检清单
 
-1. JSON 能解析，version=7，name 与文件名一致，文件小于等于 2 MiB。
-2. parts 非空且不超过 1024（需要本工作区扩展版）；groups 不超过 32；ID 在两数组中全局唯一。
+1. JSON 能解析，version=7，name 与文件名一致。
+2. parts 非空；ID 在两数组中全局唯一。
 3. 所有 group 引用都存在且指向 groups；没有循环。不要写 parent、children 等替代字段。
 4. 所有部件、节点、帧的 TRS 均为完整三元数组，数字在范围内，角度单位为度。
 5. 骨骼 +Y 长度、子节点连接位置、肢体中心与几何长度一致；骨骼缩放尽量保持 [1,1,1]。
 6. type 只有 block/item/text；itemModel 仅用于 item；text/textStyle 仅用于 text。
 7. material 使用编辑器内置 20 种之一；itemMaterial 是实际有效物品。
 8. 公共颜色键已量化，外部引用有真实资源；没有顶层 color、虚构贴图或运行时 IK 字段。
-9. 动画名合法，duration 和 loop 必填，tracks 的目标存在，每条 1–128 帧，全模型最多 4096 帧。
+9. 动画名合法，duration 和 loop 必填，tracks 的目标存在，每条至少一帧。
 10. 同轨道 time 严格递增且不超过 duration；时间是秒，姿态是绝对局部值。
 11. 显隐只写在帧上；从一开始隐藏需 time=0；整体隐藏控制根组。
 12. step/linear 属于当前帧到下一帧；完整转圈用 0→360，循环首尾不要意外跳变。
@@ -432,7 +432,7 @@ parts 和 groups 都可填写 `"tags":["head"]`。每节点最多一个标签：
 
 仅在选中动画改变时重置时间；循环动画持续循环，单次动画播完保持最后一帧至状态变化。绑定模型的 play/stop 被禁止，手动测试请另用 spawn。跳跃的真实高度由玩家位置提供，绑定用 jump 动画建议只弯曲四肢、不再整体上移，以免重复跳高。坐姿建议只调整骨骼，不改变根位置。
 
-本工作区扩展版每模型最多1024元素，原版为128；32节点、默认32段普通动画另加一段受伤动画、4096关键帧和2 MiB文件限制不变。自定义模型资源包需由客户端启用。启用公共颜色资源包后，可用 `/dc use whale_girl` 验证状态和视角。
+自定义模型资源包需由客户端启用。启用公共颜色资源包后，可用 `/dc use whale_girl` 验证状态和视角。
 
 Paper API 依据：[LivingEntity 身体朝向](https://jd.papermc.io/paper/26.3/org/bukkit/entity/LivingEntity.html#getBodyYaw())、[Player 插件作用域显示控制](https://jd.papermc.io/paper/26.3/org/bukkit/entity/Player.html#hideEntity(org.bukkit.plugin.Plugin,org.bukkit.entity.Entity))。
 
@@ -446,7 +446,7 @@ Paper API 依据：[LivingEntity 身体朝向](https://jd.papermc.io/paper/26.3/
 
 使用以下任一字段时，顶层写 `"version": 8`。普通 v7 模型可继续使用。
 
-- 动画可写 `"itemUse":{"state":"charge","items":["example:longbow","minecraft:bow","#bow"]}`。状态为 `hold` 握持、`charge` 蓄力、`use` 使用。每个状态与选择键的组合最多对应一个动画。匹配优先级为自定义 `item_model` ID、原版物品 ID、类别、通配符 `*`。类别为 `#sword #spear #axe #trident #mace #shield #pickaxe #fishing_rod #bow #elytra #crossbow #other`。每个规则最多 64 个选择键。
+- 动画可写 `"itemUse":{"state":"charge","items":["example:longbow","minecraft:bow","#bow"]}`。状态为 `hold` 握持、`charge` 蓄力、`use` 使用。每个状态与选择键的组合最多对应一个动画。匹配优先级为自定义 `item_model` ID、原版物品 ID、类别、通配符 `*`。类别为 `#sword #spear #axe #trident #mace #shield #pickaxe #fishing_rod #bow #elytra #crossbow #other`。
 - 物品部件可写 `"heldItem":"left"` 或 `"heldItem":"right"`，每侧最多一个。需要 `type:"item"`，并省略静态 `itemModel`。挂在对应的手臂或前臂骨骼后，按该侧原版第三人称手持变换调整局部位置、旋转和缩放，可参照 `whale_girl` 的握点。
 - 可在 `itemUse.state` 为 `use` 时用 `display_custom:default_swing` 或 `display_custom:default_interact` 声明默认挥挖和交互动画。这两个事件选择键不需要资源包。空手也能触发。物品挥动和方块右键先匹配专属物品或类别，再匹配事件选择键，最后回退到非空物品的 `*`。右键实体只使用默认交互，避免误播攻击。
 - 以右手为参考制作动作，左手触发时镜像 `left_`、`right_` 骨骼轨道。只给动作需要控制的骨骼添加轨道，以保留走跑等基础状态。
@@ -477,8 +477,12 @@ JSON v9 可为一段动画设置 `"tags":["hurt"], "loop":false, "parallel":true
 | `response` | 0.1–45 | 支点每移动 1 方块/秒所产生的目标摆角，单位度 |
 | `maxAngle` | 1–45 | 局部 X、Z 上的单轴额外角度上限，单位度 |
 | `fallResponse` | 0–45，可省略（默认 0） | 支点每向下移动 1 方块/秒所产生的额外局部 X 轴上扬角。适合初始朝下的发束和披风 |
+| `gravity` | 0–1，可省略（默认 0） | 局部 −Y 轴向模型竖直向下方向修正的比例。用于让长发等部件在父级倾斜时仍向下垂 |
+| `frontDrape` | 0–1，可省略（默认 0） | 最近的带 `look` 的祖先抬头时，额外施加到俯仰轴的下垂比例，转向肩部的一侧会减弱修正 |
 
 服务端从支点的水平位移计算惯性，开启 `fallResponse` 时也会采样向下速度。摆动叠加在采样后的局部旋转上，停稳后回归关键帧姿态。把发束骨骼挂在 `head` 下并将支点放在发根，发根便会随头骨的完整变换移动，发梢围绕支点摆动。嵌套的发梢会继承发根的摆动，并可用独立参数做更轻微的跟随。
+
+开启 `gravity` 或 `frontDrape` 时，即使支点停止移动，当前姿势仍会产生下垂修正。修正在骨骼支点周围执行，随后叠加惯性摆动并求解碰撞。两项可在网页编辑器的「摆动物理」中设置，也可通过 Blockbench 的节点 JSON 编辑。
 
 网页编辑器在组选中后提供「摆动物理」设置。播放动画可预览骨骼随关键帧位移产生的摆动，也可点「测试摆动」模拟移动、转身和停步。预览使用与 Paper 相同的弹簧参数，以 20 tick/秒更新。Blockbench 在「编辑 → Display Custom 属性」的选中节点 JSON 中编辑 `physics`。
 
@@ -510,8 +514,8 @@ JSON v9 可为一段动画设置 `"tags":["hurt"], "loop":false, "parallel":true
 | --- | --- |
 | `collider.center` | 碰撞盒在身体组局部坐标里的中心，三个数各 −32–32 方块 |
 | `collider.size` | X、Y、Z 轴的完整尺寸，各 0.01–32 方块 |
-| `contact.targets` | 1–4 个互不重复的带碰撞盒的组 ID |
-| `contact.points` | 1–8 个发束或披风骨骼的局部坐标，三个数各 −32–32 方块。按部件实际坐标测量，适合放在靠身体一面的边缘和末端 |
+| `contact.targets` | 至少一个带碰撞盒的组 ID，不可重复 |
+| `contact.points` | 至少一个发束或披风骨骼的局部坐标，三个数各 −32–32 方块。按部件实际坐标测量，适合放在靠身体一面的边缘和末端 |
 | `contact.margin` | 碰撞盒每侧扩出的留隙，0–1 碰撞盒局部方块 |
 | `contact.turnResponse` | 骨骼朝向变化产生的侧甩强度，0–45 度摆角每弧度/秒，同时产生向外甩开的摆角。发束可由转头触发，披风可由转身触发 |
 
@@ -548,7 +552,7 @@ Display Studio 在「展示类型」下提供「自发光」复选框。Blockben
 | `show`、`hide`、`toggle` | 可选 `target` 为部件或组 ID，省略时作用于整个模型 |
 | `outfit` | `show` 和 `hide` 为部件或组 ID 数组，用来切换已有服装部件 |
 
-按钮的事件按数组顺序执行。组作用于全部后代部件。菜单显隐叠加在动画显隐之上，换装和显隐保存在当前实例。菜单最多 8 层、256 个选项，单个按钮最多 12 个事件。
+按钮的事件按数组顺序执行。组作用于全部后代部件。菜单显隐叠加在动画显隐之上，换装和显隐保存在当前实例。菜单层数、选项及事件数量无固定上限。
 
 `/dc menu` 打开自己的绑定模型菜单。`/dc menu dialog` 或 `/dc menu chest` 指定界面。用 `/dc menu <实例ID> [chest|dialog]` 打开放置模型菜单，需同时拥有 `displaycustom.menu` 和 `displaycustom.play`。Display Studio 的「动作菜单」和 Blockbench 的「动作菜单 JSON」都能编辑配置。
 

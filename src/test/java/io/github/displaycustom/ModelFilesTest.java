@@ -8,8 +8,18 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ModelFilesTest {
+    @Test void readsModelFilesAboveThePreviousSizeLimit(@TempDir Path root) throws Exception {
+        String raw = """
+            {"version":1,"name":"large","parts":[{"id":"test","position":[0,0,0],"rotation":[0,0,0],"scale":[1,1,1]}]}
+            """;
+        Path file = Files.writeString(root.resolve("large.json"), raw + " ".repeat(2 * 1024 * 1024));
+        assertTrue(Files.size(file) > 2 * 1024 * 1024);
+        assertEquals("large", ModelFiles.read(file).name());
+    }
+
     @Test void discoversNestedModelsAndGroupsSameIdAcrossDirectories(@TempDir Path root) throws Exception {
         Path direct = Files.writeString(root.resolve("top.json"), "{}");
         Path category = Files.createDirectories(root.resolve("角色").resolve("范例"));

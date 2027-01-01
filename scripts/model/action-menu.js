@@ -4,7 +4,7 @@ const optionalBoolean = value => value == null || typeof value === 'boolean';
 const validText = value => object(value) && typeof value.text === 'string' && value.text.length <= 256
   && (value.color == null || typeof value.color === 'string' && /^#[0-9a-f]{6}$/i.test(value.color))
   && ['bold', 'italic', 'underlined', 'strikethrough'].every(key => optionalBoolean(value[key]));
-const validLines = value => value == null || Array.isArray(value) && value.length <= 12 && value.every(validText);
+const validLines = value => value == null || Array.isArray(value) && value.every(validText);
 
 export function validateActionMenu(menu, targets, animations) {
   if (menu == null) return undefined;
@@ -37,11 +37,12 @@ export function validateActionMenu(menu, targets, animations) {
     }
   }
 
-  let count = 0;
-  function checkEntries(entries, depth) {
-    if (!Array.isArray(entries) || !entries.length || depth > 8) fail();
+  const levels = [menu.entries];
+  while (levels.length) {
+    const entries = levels.pop();
+    if (!Array.isArray(entries) || !entries.length) fail();
     for (const entry of entries) {
-      if (++count > 256 || !object(entry) || !validText(entry.label) || !validLines(entry.description)
+      if (!object(entry) || !validText(entry.label) || !validLines(entry.description)
         || !validLines(entry.activeDescription) || entry.activeLabel != null && !validText(entry.activeLabel)
         || (entry.entries == null) === (entry.events == null)) fail();
       const {when, icon} = entry;
@@ -58,13 +59,12 @@ export function validateActionMenu(menu, targets, animations) {
           if (value != null && (typeof value !== 'string' || value.length > 128 || !validKey.test(value))) fail();
         }
       }
-      if (entry.entries != null) checkEntries(entry.entries, depth + 1);
+      if (entry.entries != null) levels.push(entry.entries);
       else {
-        if (!Array.isArray(entry.events) || !entry.events.length || entry.events.length > 12) fail();
+        if (!Array.isArray(entry.events) || !entry.events.length) fail();
         entry.events.forEach(checkEvent);
       }
     }
   }
-  checkEntries(menu.entries, 1);
   return structuredClone(menu);
 }

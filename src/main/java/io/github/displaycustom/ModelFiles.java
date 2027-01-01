@@ -16,6 +16,12 @@ final class ModelFiles {
 
     private ModelFiles() {}
 
+    static Model read(Path file) throws IOException {
+        try (var reader = Files.newBufferedReader(file)) {
+            return Model.read(reader);
+        }
+    }
+
     static Map<String, List<Path>> scan(Path root) throws IOException {
         Map<String, List<Path>> byId = new TreeMap<>();
         try (var paths = Files.find(root, Integer.MAX_VALUE, (path, attributes) ->

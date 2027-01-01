@@ -1,6 +1,6 @@
 name: DisplayCustom
 prefix: 自定义展示实体
-version: '0.2.2'
+version: '0.2.3'
 main: io.github.displaycustom.DisplayCustomPlugin
 api-version: '26.3'
 description: 自定义展示实体 · Multipart display models and animations

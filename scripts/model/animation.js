@@ -4,10 +4,6 @@ export const trs=part=>({position:[...part.position],rotation:[...part.rotation]
 export const ITEM_USE_STATES={hold:'握持',charge:'蓄力',use:'使用'};
 export const isHurt=clip=>Array.isArray(clip?.tags)&&clip.tags.includes('hurt');
 export const runsInParallel=clip=>clip?.parallel??(!!clip?.itemUse||isHurt(clip));
-export function countLimitedAnimations(animations){
-  const clips=Object.values(animations??{});
-  return clips.length-Number(clips.some(isHurt));
-}
 const ITEM_FAMILIES=new Set('sword spear axe trident mace shield pickaxe fishing_rod bow elytra crossbow other'.split(' '));
 export const itemSelector=id=>typeof id==='string'&&(id==='*'||/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(id)||id.startsWith('#')&&ITEM_FAMILIES.has(id.slice(1)));
 export function vector(v,min,max,label){
@@ -16,8 +12,8 @@ export function vector(v,min,max,label){
 }
 export function validateAnimations(input,parts,{positionLimit=32,scaleLimit=16}={}){
   if(input==null)return undefined;
-  if(typeof input!=='object'||Array.isArray(input)||countLimitedAnimations(input)>32)throw Error('最多 32 段动画，首段受伤动画不占额度');
-  const ids=new Set(parts.map(p=>p.id)),out={},itemRules=new Set();let count=0;
+  if(typeof input!=='object'||Array.isArray(input))throw Error('动画集合必须为对象');
+  const ids=new Set(parts.map(p=>p.id)),out={},itemRules=new Set();
   for(const [name,clip] of Object.entries(input)){
     if(!/^[a-z][a-z0-9_-]{0,47}$/.test(name)||['constructor','prototype','__proto__'].includes(name))throw Error('动画名称需为小写字母开头的标识符');
     if(!clip||typeof clip.duration!=='number'||!Number.isFinite(clip.duration)||clip.duration<.1||clip.duration>120||typeof clip.loop!=='boolean')throw Error('动画时长需为 0.1–120 秒，并指定是否循环');
@@ -26,11 +22,11 @@ export function validateAnimations(input,parts,{positionLimit=32,scaleLimit=16}=
     const tracks={};
     for(const [id,frames] of Object.entries(clip.tracks)){
       if(!ids.has(id))throw Error('动画引用了不存在的部件：'+id);
-      if(!Array.isArray(frames)||frames.length<1||frames.length>128)throw Error('每条轨道需为 1–128 个关键帧');
+      if(!Array.isArray(frames)||frames.length<1)throw Error('每条轨道至少需要一个关键帧');
       let previous=-1;
       tracks[id]=frames.map(f=>{
         if(!f||typeof f.time!=='number'||!Number.isFinite(f.time)||f.time<0||f.time>clip.duration||f.time<=previous)throw Error('关键帧时间必须递增且在动画时长内');
-        previous=f.time;if(++count>4096)throw Error('单个模型最多 4096 个关键帧');
+        previous=f.time;
         const target=parts.find(p=>p.id===id);if((f.text!=null||f.textStyle!=null)&&target.type!=='text')throw Error('文字关键帧只能用于文字元素');
         if(f.text!=null&&(typeof f.text!=='string'||f.text.length>1024||f.text.split('\n').length>16))throw Error('关键帧文字无效');
         if(f.visible!=null&&typeof f.visible!=='boolean')throw Error('关键帧显示状态需为布尔值');
@@ -43,7 +39,6 @@ export function validateAnimations(input,parts,{positionLimit=32,scaleLimit=16}=
       if(!s||typeof s.sound!=='string'||!/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(s.sound)||!Number.isFinite(s.time)||s.time<0||s.time>clip.duration||!Number.isFinite(s.volume??1)||(s.volume??1)<0||(s.volume??1)>4||!Number.isFinite(s.pitch??1)||(s.pitch??1)<.5||(s.pitch??1)>2)throw Error('声音需要资源名、有效时间、0–4 音量和 0.5–2 音高');
       return {time:s.time,sound:s.sound,volume:s.volume??1,pitch:s.pitch??1};
     });
-    if(sounds.length>128)throw Error('每个动画最多 128 个声音事件');
     sounds.sort((a,b)=>a.time-b.time);
     const tags=validateTags(clip.tags,STATES);
     const itemUse=clip.itemUse;
@@ -51,7 +46,7 @@ export function validateAnimations(input,parts,{positionLimit=32,scaleLimit=16}=
     if(isHurt(clip)&&(clip.loop||clip.parallel===false||tags.length!==1||itemUse!=null))
       throw Error('受伤动画必须为非循环并行动画，且只能绑定受伤事件');
     if(itemUse!=null){
-      if(!Object.hasOwn(ITEM_USE_STATES,itemUse.state)||!Array.isArray(itemUse.items)||!itemUse.items.length||itemUse.items.length>64)throw Error('物品动画需要状态和 1–64 个物品 ID');
+      if(!Object.hasOwn(ITEM_USE_STATES,itemUse.state)||!Array.isArray(itemUse.items)||!itemUse.items.length)throw Error('物品动画需要状态和至少一个物品 ID');
       for(const id of itemUse.items){
         const key=itemUse.state+':'+id;
         if(!itemSelector(id)||itemRules.has(key))throw Error('无效或重复的物品动画规则：'+id);

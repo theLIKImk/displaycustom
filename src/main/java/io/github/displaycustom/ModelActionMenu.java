@@ -1,5 +1,6 @@
 package io.github.displaycustom;
 
+import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -65,13 +66,13 @@ record ModelActionMenu(String mode, Integer pageSize, Text title, List<Text> des
     record Event(String type, String animation, Double speed, String target, List<String> show, List<String> hide) {}
 
     void validateIconMaterials() {
-        validateIconMaterials(entries);
-    }
-
-    private static void validateIconMaterials(List<Entry> entries) {
-        for (Entry entry : entries) {
-            if (!entry.appearance().type().isItem()) invalid();
-            if (entry.entries != null) validateIconMaterials(entry.entries);
+        var levels = new ArrayDeque<List<Entry>>();
+        levels.push(entries);
+        while (!levels.isEmpty()) {
+            for (Entry entry : levels.pop()) {
+                if (!entry.appearance().type().isItem()) invalid();
+                if (entry.entries != null) levels.push(entry.entries);
+            }
         }
     }
 
@@ -82,14 +83,17 @@ record ModelActionMenu(String mode, Integer pageSize, Text title, List<Text> des
         title.check();
         checkDescription(description);
         checkTargets(initiallyHidden, targets);
-        checkEntries(entries, targets, clips, 1, new int[1]);
+        if (entries == null) invalid();
+        var levels = new ArrayDeque<List<Entry>>();
+        levels.push(entries);
+        while (!levels.isEmpty()) checkEntries(levels.pop(), targets, clips, levels);
     }
 
     private static void checkEntries(List<Entry> entries, Set<String> targets, Map<String, Model.Animation> clips,
-                                     int depth, int[] count) {
-        if (entries == null || entries.isEmpty() || depth > 8) invalid();
+                                     ArrayDeque<List<Entry>> levels) {
+        if (entries.isEmpty()) invalid();
         for (Entry entry : entries) {
-            if (++count[0] > 256 || entry == null || entry.label == null
+            if (entry == null || entry.label == null
                 || (entry.entries == null) == (entry.events == null)) invalid();
             entry.label.check();
             checkDescription(entry.description);
@@ -102,9 +106,9 @@ record ModelActionMenu(String mode, Integer pageSize, Text title, List<Text> des
                     || test.visible != null && !targets.contains(test.visible)) invalid();
             } else if (entry.activeLabel != null || entry.activeDescription != null) invalid();
             if (entry.icon != null) entry.icon.check();
-            if (entry.entries != null) checkEntries(entry.entries, targets, clips, depth + 1, count);
+            if (entry.entries != null) levels.push(entry.entries);
             else {
-                if (entry.events.isEmpty() || entry.events.size() > 12) invalid();
+                if (entry.events.isEmpty()) invalid();
                 for (Event event : entry.events) checkEvent(event, targets, clips);
             }
         }
@@ -132,7 +136,6 @@ record ModelActionMenu(String mode, Integer pageSize, Text title, List<Text> des
 
     private static void checkDescription(List<Text> lines) {
         if (lines == null) return;
-        if (lines.size() > 12) invalid();
         for (Text line : lines) {
             if (line == null) invalid();
             line.check();
