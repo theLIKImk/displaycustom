@@ -29,6 +29,7 @@
 
 **Paper** https://papermc.io/  
 **Purpur** https://purpurmc.org/  
+**Leaf** https://www.leafmc.one/
   
 *（其他服务端未测试）*
 
