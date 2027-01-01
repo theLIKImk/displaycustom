@@ -1,5 +1,7 @@
 # 自定义展示实体 · Display Custom
 
+简体中文 | [English](README.en.md)
+
 ![模型展示](/image/img3.png "模型展示")  
 
 在插件服务器上使用方块、物品和文字展示实体拼装成的自定义模型，支持动画、玩家绑定和持久化。  
@@ -87,6 +89,14 @@ node scripts/build-blockbench-plugin.mjs
 
 把 JAR 放入 Paper 的 `plugins/` 后启动。
 
+## 文档
+
+- [安装、命令与排错](docs/DEV_GUIDE.md)
+- [模型 JSON 协议](docs/AI_MODEL_SPEC.md)
 - [Paper 插件 API](docs/PLUGIN_API.md)
 - [Blockbench 使用说明](docs/blockbench-bridge.md)
 - [建模标签基准](docs/MODEL_TAGS.md)
+- [技术文档](docs/TECHNICAL.md)
+- [开发记录](docs/DEV_HISTORY.md)
+- [移动底座测试](docs/examples/visibility-movement-test.md)
+- [Blender 桥接历史说明](docs/blender-bridge.md)

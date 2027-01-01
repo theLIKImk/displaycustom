@@ -1,5 +1,7 @@
 # 自定义展示实体 · Paper API 0.2
 
+简体中文 | [English](PLUGIN_API.en.md)
+
 其他 Paper 插件可以通过 Bukkit 的 `ServicesManager` 获取 `io.github.displaycustom.api.DisplayCustomService`。服务在 DisplayCustom 启用后注册，停用时注销。
 
 ## 接入
@@ -16,7 +18,7 @@ depend: [DisplayCustom]
 <dependency>
   <groupId>io.github.displaycustom</groupId>
   <artifactId>display-custom</artifactId>
-  <version>0.2</version>
+  <version>0.2.3</version>
   <scope>provided</scope>
 </dependency>
 ```
@@ -39,7 +41,7 @@ service.play(id, "ride", 1.0);
 
 - `modelIds()` 和 `animationNames(modelId)` 返回当前已加载定义的只读快照。
 - `animationNames(modelId)` 包含动画组 ID。把组 ID 传给 `play` 或 `playBlock` 时，按模型配置从组内选播一段。
-- 在 Paper 主线程调用 API。生成使用 `Location` 的坐标和水平朝向，并检查模型与展示实体配额。
+- 在 Paper 主线程调用 API。生成使用 `Location` 的坐标和水平朝向，并验证模型与生成位置。
 - `spawn(modelId, location)` 生成临时实例，随区块卸载或服务端停止清理。第三个参数传入 `true` 可持久化实例。
 - `play`、`stop` 和 `remove` 使用返回的实例 ID。移除也支持尚未恢复的持久化实例。
 - 这些方法由服务端插件调用，权限检查由调用方负责。玩家执行 `/dc` 时仍应用原有权限节点。

@@ -1,5 +1,7 @@
 # Display Custom 技术文档
 
+简体中文 | [English](TECHNICAL.en.md)
+
 当前插件 0.2.3 支持 JSON v1–v15，运行于 Paper 26.3 / Java 25。操作见 [精简开发手册](DEV_GUIDE.md)，协议示例见 [AI 建模规范](AI_MODEL_SPEC.md)，旧行为见 [开发演进](DEV_HISTORY.md)。
 
 ## 1. 组件与职责
@@ -213,7 +215,7 @@ Instance 包含模型定义、Display 数组、原点、播放时间/倍速/动�
 | clear | 清理活跃实体、全部放置记录与全部玩家绑定，包括离线玩家 |
 | 停服/插件停用 | 移除临时实体，保留磁盘记录供下次恢复 |
 
-实体设置 persistent=false、invulnerable=true、采用环境亮度、viewRange=1、teleportDuration=1。持久化依赖插件记录，不依赖原生实体存档。spawn/use 命令按配置限制活跃实例，默认 32；自动恢复目前未套用此计数限制，不应将其视为全局性能上限。没有游戏内容量压测。
+实体设置 persistent=false、invulnerable=true、采用环境亮度、viewRange=1、teleportDuration=1。持久化依赖插件记录，不依赖原生实体存档。0.2.3 已取消活跃实例数量额度。游戏内承载量尚无压测记录。
 
 ## 7. 公共颜色资源包
 

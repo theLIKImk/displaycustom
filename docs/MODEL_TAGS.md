@@ -1,5 +1,7 @@
 # Blockbench 建模标签基准
 
+简体中文 | [English](MODEL_TAGS.en.md)
+
 适用于 **Blockbench 5.x**、**Display Custom Bridge 0.1.0** 和服务端 **自定义展示实体 0.0.1**。用 Blockbench 调整方盒、骨骼和动作，再在 **编辑 → Display Custom 属性…** 填写服务端识别的标签。桥接会根据使用的字段导出对应的 JSON 版本。
 
 下文截图来自 Blockbench 网页版 5.2.2 的简体中文界面。大纲、时间线和属性框可与范例工程对照。

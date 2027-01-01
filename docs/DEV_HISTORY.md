@@ -1,5 +1,7 @@
 # Display Custom 开发演进
 
+简体中文 | [English](DEV_HISTORY.en.md)
+
 当前使用方式见 [精简开发手册](DEV_GUIDE.md)，详细数据和矩阵约定见 [技术文档](TECHNICAL.md)。下列内容记录各阶段的设计变化，旧命令和旧默认值仅用于理解历史文件。
 
 | 阶段 | 开发变化 |

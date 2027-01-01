@@ -1,5 +1,7 @@
 # 显隐与移动底座测试
 
+简体中文 | [English](visibility-movement-test.en.md)
+
 两个模型使用相同的测试动画。紫色底边对应[潜影贝底座](visibility_shulker_test.json)，橙色底边对应[硫方怪底座](visibility_sulfur_test.json)。台面和文字使用原版材质。
 
 1. 将两个 JSON 放进 `plugins/DisplayCustom/models/`，执行 `/dc reload`。也可直接将 JSON 导入网页编辑器，在时间轴中选择 `visibility_check`。

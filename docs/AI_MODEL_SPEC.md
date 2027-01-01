@@ -1,5 +1,7 @@
 # Display Custom 模型 JSON 生成规范（供 AI 使用）
 
+简体中文 | [English](AI_MODEL_SPEC.en.md)
+
 适用 Display Custom 0.11.2 / Display Studio 0.11.1、Paper 26.3 和 Java 25。
 协议基线为 JSON `version: 7`。物品触发和手持占位符使用 v8，并行动画使用 v9，骨骼摆动物理使用 v10，部件自发光使用 v11，动作菜单使用 v12，自定义方块使用 v13，装备外观和动画组使用 v14，隐藏标签和移动底座使用 v15。
 
@@ -460,7 +462,7 @@ Paper API 依据：[LivingEntity 身体朝向](https://jd.papermc.io/paper/26.3/
 
 ### 受伤事件标签
 
-JSON v9 可为一段动画设置 `"tags":["hurt"], "loop":false, "parallel":true`。绑定玩家实际受伤时播放一次，只覆盖该动画有轨道的节点。在脸部表情轨道使用 `visible` 和 `step` 可立即切换表情，未覆盖的移动及物品使用轨道继续运行。受伤动画计入全模型关键帧额度。
+JSON v9 可为一段动画设置 `"tags":["hurt"], "loop":false, "parallel":true`。绑定玩家实际受伤时播放一次，只覆盖该动画有轨道的节点。在脸部表情轨道使用 `visible` 和 `step` 可立即切换表情，未覆盖的移动及物品使用轨道继续运行。
 
 ## 13. JSON v10 骨骼摆动物理
 
@@ -569,7 +571,7 @@ Display Studio 在「展示类型」下提供「自发光」复选框。Blockben
 | `itemModel` | `display_custom:block_items/default` | 放置物品的外观，使用 `display_custom` 命名空间 |
 | `interactAnimation` | 省略 | 右键时播放的动画，填写本模型的动画 ID |
 
-可见几何、骨骼和关键帧解除普通模型的位置与缩放范围，仍受 Minecraft 渲染精度、可见距离和服务器实体配额影响。屏障与交互区域都只占落点一格。模型脚底应设在 Y=0，X/Z 原点为方块底面中心，正面为 +Z。方块物品放置时采用玩家的水平视角。碰撞、挖掘时间和爆炸抗性会随每次放置保存。
+可见几何、骨骼和关键帧解除普通模型的位置与缩放范围，仍受 Minecraft 渲染精度和可见距离影响。屏障与交互区域都只占落点一格。模型脚底应设在 Y=0，X/Z 原点为方块底面中心，正面为 +Z。方块物品放置时采用玩家的水平视角。碰撞、挖掘时间和爆炸抗性会随每次放置保存。
 
 物品定义放在 `assets/display_custom/items/`，模型放在 `assets/display_custom/models/`，贴图放在 `assets/display_custom/textures/`。内置图标由 `display-custom-block-items.zip` 提供。Display Studio 的「自定义方块」和 Blockbench 的「自定义方块 JSON」可编辑此配置。
 

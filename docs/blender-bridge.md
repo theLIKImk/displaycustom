@@ -1,5 +1,7 @@
 # Blender 编辑器桥接插件 0.1.1
 
+简体中文 | [English](blender-bridge.en.md)
+
 这是历史版本的使用说明。当前仓库的构建入口见 [仓库说明](../README.md#从源码构建)。
 
 适用 Blender **4.5 LTS**，本机使用 **4.5.3 LTS** 实测。服务端当前使用 Display Custom **0.4.0**（该桥接导出的 v1 也兼容 0.3.1） / Paper 26.3。
